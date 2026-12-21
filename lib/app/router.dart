@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/finance/tracker.dart';
 import '../features/planner/planner.dart';
 import '../features/settings/display_name.dart';
 
 import '../features/home/home.dart';
+import '../features/vault/archive.dart';
 import '../features/dashboard/presentation/dashboard.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -33,7 +35,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ? const HomePage()
                       : page == Dashboard.planner
                       ? const PlannerPage()
-                      : DashboardPage(page),
+                      : page == Dashboard.tracker
+                      ? const FinancePage()
+                      : const ArchivePage(),
                 ),
               ],
             ),

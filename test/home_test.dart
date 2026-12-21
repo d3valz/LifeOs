@@ -46,6 +46,7 @@ void main() {
       await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
       await tap(find.byType(Checkbox));
+      await showHeader();
       expect(find.text('1 / 1'), findsOneWidget);
       await tap(find.byType(Checkbox));
       await tap(find.byTooltip('Edit Read'));

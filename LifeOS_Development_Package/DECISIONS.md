@@ -25,3 +25,35 @@ Status: confirmed unless explicitly marked proposed. User preferences override p
 
 ## Technical defaults inherited from our discussions
 Equal task weighting, nearest whole percentage, zero-task day displayed as 0% but distinguish no assigned tasks in history; preserve historical snapshots and actual timestamps; Monday-start week; centavos; atomic updates, no negative balances through normal expenses/transfers; no fictional opening balances. These are sensible implementation defaults, not user-specific financial advice.
+## Phase 5 — December 21, 2026
+
+Follow-up in life_database.dart, finance school models, operations, forms, savings page and migration tests. Schema 7 adds optional description and emoji icon to existing goals. Display whole progress percent. Preserve receipt split snapshots and revoke achievement below target until funded again. Check goal display on upgrade.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (39 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 6 — December 21, 2026
+
+Schema 8 adds vault_items with managed attachment bytes and unique personal milestone title per day. Router, vault/archive.dart, MainActivity and archive_test cover annual activity, filters, monthly browser, statistics, source details and milestone confirmation. Keep original offset and single-count linked achievements. Test Android picker (8 MiB limit) on device.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (41 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 7 — December 21, 2026
+
+Schema 9 links receipts and task conversions. vault/collections.dart, archive.dart, MainActivity, life_database.dart and collections_test.dart add searchable local collections with pins, soft deletion, managed copies and explicit conversions. One file per item up to 8 MiB. PDF preview is first page, text preview up to 12000 bytes. Notes autosave after a second. Trash retained until restored. Journal activity defaults off. Check picker and external browser on Android.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (43 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 8 — December 21, 2026
+
+No schema change beyond v9. Added schema snapshots v7–9, settings/preferences.dart, backup.dart, display_name.dart updates, main.dart reminder synchronization, Vault accessibility and refresh updates, Android manifest, MainActivity, Reminders.kt, Portable.java, backup_test.dart and test/native/PortableTest.java.
+
+Local reminders are opt-in, generic and inexact. Use scheduled times or 09:00, payments on expected date at 09:00, allowance at 16:00 for a rolling 366 days. Coincident reminders combine. Rebuild on edits and resume. Cache times only and reschedule after reboot or timezone change. Journal logging is optional for first saves only. Screen capture protection requested globally via FLAG_SECURE. No verified biometric or credential lock, inactivity lock, protected collections or encrypted local store. These remain unavailable. Do not enter secrets.
+
+Backups are schema 9 logical snapshots including managed bytes, preferences and trash. Export requires a repeated passphrase, Android 8+, AES-256-GCM and PBKDF2-HMAC-SHA256 with 600000 iterations and fresh salt. Version and authentication checked before staging in an isolated database. Foreign keys, SQLite integrity and finance replay checked. Replacement requires explicit confirmation and a transaction. Limit 16 MiB encoded snapshot, including base64 expansion. Larger archives require future streaming support. Use trusted backups only. Never tested replacement on personal data.
+
+Additional verification used Android Studio JBR javac -d build/native android/app/src/main/kotlin/com/example/life_os/Portable.java test/native/PortableTest.java and java -cp build/native com.example.life_os.PortableTest. Round-trip, randomness, altered bytes and wrong password checks passed on desktop. Upgrade v6/v7/v8 tests verified reserves and achievement transfer. No device install. Next use isolated Android test installs to check permission denial, scheduling, file import, PDF preview, backup export and cross-install restore including failure and cancellation, lock screen and recent-app behavior. Do not rely on backups as the only copy until device verified. No Phase 9 or 10 work.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (48 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 8 follow-up — screenshot protection
+User approved optional screenshot protection, off by default including upgrades. MainActivity.kt protects startup until life_database.dart reads the Drift preferences table. Settings/preferences.dart applies changes immediately and rolls back failed updates. No migration. test/screen_protection_test.dart covers initial value, restart, failure and disabling. dart format lib test completed, flutter --no-version-check analyze --no-pub clean, flutter --no-version-check test --no-pub 49 passed, flutter --no-version-check build apk --debug --no-pub succeeded. ADB install -r and launch succeeded on HONOR X7c. Next manually check screenshots with the toggle off and on. No redesign started.

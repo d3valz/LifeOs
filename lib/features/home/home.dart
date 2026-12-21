@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../finance/tracker.dart';
 import '../settings/display_name.dart';
 import '../planner/events.dart';
 import 'weekly.dart';
@@ -128,6 +129,7 @@ class HomePage extends ConsumerWidget {
                       for (final task in view.tasks) TaskTile(task: task),
                       const WeeklySection(),
                       const Pins(nearest: true),
+                      const HomeFinance(),
                     ]
                     .map(
                       (child) => child is WeekStrip

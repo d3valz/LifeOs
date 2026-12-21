@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/router.dart';
+import 'features/settings/preferences.dart';
 import 'app/theme.dart';
 import 'core/db/life_database.dart';
 
@@ -11,6 +12,7 @@ class LifeApp extends ConsumerWidget {
   const LifeApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(syncProvider);
     return MaterialApp.router(
       title: 'LifeOS',
       debugShowCheckedModeBanner: false,

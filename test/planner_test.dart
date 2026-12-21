@@ -95,7 +95,7 @@ void main() {
           .data
           .values
           .single,
-      4,
+      fresh.schemaVersion,
     );
     expect(
       (await fresh.customSelect('SELECT value FROM preferences').getSingle())

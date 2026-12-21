@@ -143,3 +143,90 @@ Stopped at Phase 3 for review. Next manual check is a real Monday boundary with 
 Final commands used the existing cached SDK setup. dart format lib test checked 28 files unchanged. flutter --no-version-check analyze --no-pub reported no issues. flutter --no-version-check test --no-pub passed all 20 tests. flutter --no-version-check build apk --debug --no-pub built the debug APK. Also ran flutter --no-version-check test --no-pub test/home_test.dart after updating the scrolling checks.
 
 Android verification repeated adb -s $device install -r build/app/outputs/flutter-apk/app-debug.apk and adb -s $device shell am start -W -n com.example.life_os/.MainActivity. In-place upgrade succeeded on HONOR ALT-LX2, Android reported OK and the LifeOS process and database file were present. adb -s $device exec-out uiautomator dump /dev/tty did not expose LifeOS labels on this pass. No test records entered. Next manual check is scrolling to Weekly Objectives on the phone, collapsing it and reviewing the event-only Planner. Stop at the Phase 3 refinement.
+## Phase 4 · Finance Tracker · 2026-12-21
+
+### Scope and storage
+
+- lib/core/db/{life_database,finance_schema}.dart and docs/development/schema/v5.sql add accounts, receivables, finance_operations and finance_entries to the existing SQLite database. Version 5 creates Online Bank, Bank and Cash exactly once with no balance entries. Retained existing tables, app ID, Android configuration and dependencies.
+- lib/features/finance/{models,repository}.dart parse and store integer PHP centavos. Commas must be correctly grouped. Invalid precision, nonpositive posting amounts, invalid or archived accounts, self-transfer, insufficient balances, duplicate operations, stale receipt previews and overpayment are rejected. A zero target is allowed. Positive custom opening balances create a single credit. A safety limit of 9,000,000,000,000,000 centavos applies to amounts and combined balances to keep arithmetic within signed integer bounds.
+- The ledger is the balance authority. Transfers are a single row with equal source debit and destination credit. Pending is expected minus valid linked receipts on noncancelled entries. Projected equals available plus pending. Cancellation affects only the remainder. A submit key is unique per sheet and checked in the same transaction as the posting. A second partial confirmation against a stale paid amount is rejected even with a different key. Validation replays effective postings before commit, including prior overdrafts. No ordinary finance operation writes a goal activity.
+- lib/features/finance/{tracker,accounts,editor,shared,history,chart}.dart, lib/features/home/home.dart and lib/app/router.dart provide the Tracker root, shared Home totals and account counts, persistent hide/show setting, account creation and opening balance, rename/icons/order, zero-balance archive and restore, adjustments, entry forms, receipt preview, full/partial collection, cancellation and completed entry history. Reveal amounts before entering or correcting money. Masking applies to generated monetary values and charts. It does not redact arbitrary user-authored titles and notes or encrypt the database.
+- Correct from transaction details. Originals are retained. Reversal and replacement are atomic and linked. The effective history excludes reversed originals and their offset rows and includes the replacement. History filters use the local effective date, type and account. Historical charts use effective daily closing balances with carry-forward between changes and no invented values before the first valid posting. The chart is included here at the user's explicit request. No Phase 5 allowance, reserves, savings or spending allocations, reminders, cloud or bank integration.
+- The shared read model currently loads the local ledger and replays it in memory on writes and refreshes. This favors auditability over optimization. Profile large ledgers before adding incremental aggregates.
+
+### Verification
+
+Test files include test/{finance_test,finance_widget_test,accounts_widget_test}.dart plus v5 version expectations in test/{planner_test,storage_test}.dart and scrolling to the daily counter in test/home_test.dart. Test-only data stays in temporary or in-memory databases. Checks cover migration from a populated v4 database, file reopen, persistent privacy, centavos, account operations, duplicate and simultaneous receipts, partial and full collections, the package's projected-balance example, rollback on injected failure, correction and reversal, date filters, historical carry-forward, masking including semantics, Home updates and previous features.
+
+Used the cached SDK and Android environment recorded under Phase 1. Commands included
+
+```powershell
+dart fix --apply --code=curly_braces_in_flow_control_structures lib/features/finance
+dart format lib test
+flutter --no-version-check test --no-pub test/finance_test.dart
+flutter --no-version-check test --no-pub test/finance_widget_test.dart
+flutter --no-version-check test --no-pub test/accounts_widget_test.dart
+flutter --no-version-check analyze --no-pub
+flutter --no-version-check test --no-pub
+flutter --no-version-check build apk --debug --no-pub
+adb -s $device install -r build/app/outputs/flutter-apk/app-debug.apk
+adb -s $device shell am start -W -n com.example.life_os/.MainActivity
+adb -s $device shell run-as com.example.life_os ls no_backup/life_os.sqlite
+adb -s $device exec-out uiautomator dump /dev/tty
+```
+
+Initial tests exposed a circular Riverpod refresh after commit, stale schema expectations and an offscreen Home assertion. The repository now signals an independent revision provider on commit. Updated the tests and fixed analyzer findings. A Windows SQLite DLL lock during overlapping test runs cleared when rerun sequentially. Final format checked 40 files unchanged, analysis had no issues, all 32 tests passed, and the debug APK built successfully.
+
+On the HONOR ALT-LX2, the in-place install succeeded. Android returned OK for a cold launch and the no-backup SQLite file was present. After confirming LifeOS had focus, adb -s $device shell input tap $x $y selected Tracker using UI Automator bounds. The live app exposed Finances, Available balance, Pending money, Projected balance, Balance history, Income, Expense, Transfer, My accounts and Add account. No financial test entries were created on the phone. On-device financial writes, crash/reboot recovery, large-ledger performance and release signing were not tested. Next device check is verifying a user-confirmed entry and balance masking across restart. Stopped at Phase 4 for review.
+## Phase 5 — School allowance and savings goals (2026-12-21)
+
+Complete for review. Tracker now opens Allowance and Savings. The additive v6 migration preserves the existing ledger. Default expectations are ₱300 on Mon/Tue/Wed/Fri. Schedule rules and dated exceptions never credit an account. Choose a whole savings percentage before confirming the first receipt. Each receipt retains its split, rounding savings to the nearest centavo and assigning the remainder to spending.
+
+Only expenses explicitly linked to receipts count as allowance spending. Unallocated funds exclude linked spending and active receipt reserves. Contributions can also use existing account funds and stop at the goal target. Reserves reduce spendable funds without increasing owned balances. Estimates assume all future planned savings go to the displayed goal, looking ahead up to ten years.
+
+Denver confirmed that dropping below target revokes achievement until funded again. A release preserves contribution history. Reaching target marks the contribution activity at confirmation time, with one active milestone per goal. No Vault UI work.
+
+Files involved
+- lib/core/db/{life_database,school_schema}.dart and docs/development/schema/v6.sql
+- lib/features/finance/{models,repository,school,school_operations,tracker,accounts,editor,history,school_forms,allowance_page,savings_page}.dart
+- test/{storage,planner,school,school_widget}_test.dart and this log
+
+Verification
+- dart format lib test — 48 files, one reformatted on final run.
+- flutter --no-version-check analyze --no-pub — no issues.
+- flutter --no-version-check test --no-pub — 39 passed, including v5 migration and reopen, duplicate prevention, correction, reserve protection, rollback, achievement revocation and re-funding, and Tracker flows.
+- flutter --no-version-check build apk --debug --no-pub — built build/app/outputs/flutter-apk/app-debug.apk.
+
+Next check is manual device upgrade and restart on the HONOR X7c. Verify old records, split, receipt, funding and release persist. Device installation and smoke testing were deferred.
+## Phase 5 — December 21, 2026
+
+Follow-up in life_database.dart, finance school models, operations, forms, savings page and migration tests. Schema 7 adds optional description and emoji icon to existing goals. Display whole progress percent. Preserve receipt split snapshots and revoke achievement below target until funded again. Check goal display on upgrade.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (39 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 6 — December 21, 2026
+
+Schema 8 adds vault_items with managed attachment bytes and unique personal milestone title per day. Router, vault/archive.dart, MainActivity and archive_test cover annual activity, filters, monthly browser, statistics, source details and milestone confirmation. Keep original offset and single-count linked achievements. Test Android picker (8 MiB limit) on device.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (41 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 7 — December 21, 2026
+
+Schema 9 links receipts and task conversions. vault/collections.dart, archive.dart, MainActivity, life_database.dart and collections_test.dart add searchable local collections with pins, soft deletion, managed copies and explicit conversions. One file per item up to 8 MiB. PDF preview is first page, text preview up to 12000 bytes. Notes autosave after a second. Trash retained until restored. Journal activity defaults off. Check picker and external browser on Android.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (43 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 8 — December 21, 2026
+
+No schema change beyond v9. Added schema snapshots v7–9, settings/preferences.dart, backup.dart, display_name.dart updates, main.dart reminder synchronization, Vault accessibility and refresh updates, Android manifest, MainActivity, Reminders.kt, Portable.java, backup_test.dart and test/native/PortableTest.java.
+
+Local reminders are opt-in, generic and inexact. Use scheduled times or 09:00, payments on expected date at 09:00, allowance at 16:00 for a rolling 366 days. Coincident reminders combine. Rebuild on edits and resume. Cache times only and reschedule after reboot or timezone change. Journal logging is optional for first saves only. Screen capture protection requested globally via FLAG_SECURE. No verified biometric or credential lock, inactivity lock, protected collections or encrypted local store. These remain unavailable. Do not enter secrets.
+
+Backups are schema 9 logical snapshots including managed bytes, preferences and trash. Export requires a repeated passphrase, Android 8+, AES-256-GCM and PBKDF2-HMAC-SHA256 with 600000 iterations and fresh salt. Version and authentication checked before staging in an isolated database. Foreign keys, SQLite integrity and finance replay checked. Replacement requires explicit confirmation and a transaction. Limit 16 MiB encoded snapshot, including base64 expansion. Larger archives require future streaming support. Use trusted backups only. Never tested replacement on personal data.
+
+Additional verification used Android Studio JBR javac -d build/native android/app/src/main/kotlin/com/example/life_os/Portable.java test/native/PortableTest.java and java -cp build/native com.example.life_os.PortableTest. Round-trip, randomness, altered bytes and wrong password checks passed on desktop. Upgrade v6/v7/v8 tests verified reserves and achievement transfer. No device install. Next use isolated Android test installs to check permission denial, scheduling, file import, PDF preview, backup export and cross-install restore including failure and cancellation, lock screen and recent-app behavior. Do not rely on backups as the only copy until device verified. No Phase 9 or 10 work.
+
+Verified with dart format lib test, flutter --no-version-check analyze --no-pub (clean), flutter --no-version-check test --no-pub (48 passed), flutter --no-version-check build apk --debug --no-pub (built). Device verification pending.
+
+## Phase 8 follow-up — screenshot protection
+User approved optional screenshot protection, off by default including upgrades. MainActivity.kt protects startup until life_database.dart reads the Drift preferences table. Settings/preferences.dart applies changes immediately and rolls back failed updates. No migration. test/screen_protection_test.dart covers initial value, restart, failure and disabling. dart format lib test completed, flutter --no-version-check analyze --no-pub clean, flutter --no-version-check test --no-pub 49 passed, flutter --no-version-check build apk --debug --no-pub succeeded. ADB install -r and launch succeeded on HONOR X7c. Next manually check screenshots with the toggle off and on. No redesign started.After launch the targeted dumpsys window check confirmed FLAG_SECURE was absent from the LifeOS window. No screenshot was taken.
