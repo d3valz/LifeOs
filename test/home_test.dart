@@ -25,6 +25,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      Future<void> showHeader() async {
+        await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+        await tester.pumpAndSettle();
+      }
+
       Future<void> tap(Finder target) async {
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
@@ -32,12 +37,13 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(find.text('Good evening'), findsOneWidget);
+      expect(find.text('Good evening, Denver.'), findsOneWidget);
       await tap(find.byTooltip('Add task'));
       await tap(find.text('Save task'));
       expect(find.text('Enter a task title'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).first, 'Read');
       await tap(find.text('Save task'));
+      await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
       await tap(find.byType(Checkbox));
       expect(find.text('1 / 1'), findsOneWidget);
@@ -48,7 +54,8 @@ void main() {
       now = DateTime(2026, 12, 22);
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
-      expect(find.text('Good morning'), findsOneWidget);
+      await showHeader();
+      expect(find.text('Good morning, Denver.'), findsOneWidget);
       expect(find.text('0 / 0'), findsOneWidget);
       await tap(find.text('History & plans'));
       await tap(find.textContaining('0 / 1 completed'));
@@ -58,10 +65,22 @@ void main() {
       await tap(find.text('Unfinished yesterday'));
       await tap(find.text('Recover for today'));
       expect(find.text('Recovered today'), findsOneWidget);
+      await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Edit Read book'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tap(find.byTooltip('Edit Read book'));
       await tap(find.text('Delete task'));
       await tap(find.text('Delete'));
+      await showHeader();
       expect(find.text('0 / 0'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -71,12 +90,14 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Good afternoon'), findsOneWidget);
+      await showHeader();
+      expect(find.text('Good afternoon, Denver.'), findsOneWidget);
       await tap(find.text('History & plans'));
       await tap(find.textContaining('0 / 1 completed'));
       await tap(find.text('Recover for today'));
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
     },
   );

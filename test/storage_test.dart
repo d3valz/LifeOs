@@ -37,7 +37,7 @@ void main() {
             .data
             .values
             .single,
-        2,
+        4,
       );
       final repo = TaskRepository(db, DateTime.now);
       await repo.save(TaskDraft('Persisted', dayKey(DateTime.now())));

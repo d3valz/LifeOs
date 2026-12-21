@@ -1,9 +1,10 @@
 # 02 — Planner
-Confirmed: clickable calendar with weekly tasks/reset and upcoming event pins.
-## Layout and interactions
-Monthly calendar grid Monday–Sunday, previous/next month, swipe, Today button. Each date (past/future) tappable; highlight selected date, distinguish today, show task and event dots with accessible labels. Inline agenda below shows tasks, ordinary events, optional finance reminders. Tap item opens details, + opens add with selected date, long press opens quick add. Date change does not change active weekly task list. Show empty states.
-Schedule daily tasks using Home's shared entities; they appear automatically on scheduled date, count only toward assigned-day task progress. Past date agenda is accessible and late completion uses actual completion time.
-## Weekly objectives
-Independent weekly list and progress bar, add/edit/delete/complete/check, scope is calendar week, not a fixed number. Equal-weight completed/total with empty 0%. Proposed Monday 00:00 local boundary; archive previous weekly stats and tasks, new week starts with assigned objectives only. Confirm manual selective carryover vs fresh/automatic before implementing final recovery policy. Optional recurring templates not confirmed; no automatic duplicate generation. Proposed Work on today creates linked daily action; completing daily action does not complete weekly objective. Completion writes actual timestamp.
-## Pinned events
-Title and date required; optional time/all-day, description, category and reminder. Create/edit/delete; pin toggle separate from deletion. Pinned upcoming events sorted nearest date, countdown by local calendar days (Today if same date), past events persist but leave upcoming list. Show on calendar whether pinned or not. Proposed nearest pin on Home opt-in pending confirmation. Events never count toward task percentages or contribute automatically as completed goals.
+
+## Event calendar
+Planner contains only events. Use a Monday–Sunday monthly grid with previous and next controls, swipe navigation and Today. Distinguish selected dates from today. Show event markers with accessible labels. Tapping a date selects its event agenda. Long-press opens event creation for that date. No daily or weekly task controls, task markers or task lists.
+
+## Agenda and all events
+Allow adding, editing and deleting events with a required title and date, optional local time and description, and independent pin toggle. Show the selected date’s events in time order. All events spans the entire calendar, descending by scheduled date and then time. Color-code date status and include text and a full date. Retain past events. Events contribute to neither task progress nor activity totals.
+
+## Pins
+Order upcoming pins nearest first, with local calendar countdowns. Timed events leave the upcoming list after their scheduled minute. All-day pins remain until the day ends. Unpinning preserves the event. Home shows only the nearest upcoming pin below Weekly Objectives. See module 01 for task management.

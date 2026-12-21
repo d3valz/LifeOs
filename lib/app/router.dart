@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/planner/planner.dart';
+import '../features/settings/display_name.dart';
+
 import '../features/home/home.dart';
 import '../features/dashboard/presentation/dashboard.dart';
 
@@ -28,30 +31,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                   path: page.path,
                   builder: (_, _) => page == Dashboard.home
                       ? const HomePage()
+                      : page == Dashboard.planner
+                      ? const PlannerPage()
                       : DashboardPage(page),
                 ),
               ],
             ),
         ],
       ),
-      GoRoute(
-        path: '/settings',
-        builder: (_, _) => Scaffold(
-          appBar: AppBar(title: const Text('Settings')),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: const [
-                EmptyPanel(
-                  icon: Icons.tune,
-                  title: 'Preferences',
-                  message: 'No settings are available yet.',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     ],
   );
   ref.onDispose(router.dispose);

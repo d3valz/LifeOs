@@ -117,13 +117,18 @@ class TaskRepository {
     final stamp = now.microsecondsSinceEpoch;
     final today = dayKey(now);
     if (draft.title.trim().isEmpty ||
-        draft.day.compareTo(today) < 0 ||
-        dayKey(DateTime.parse(draft.day)) != draft.day ||
-        (original != null && original.draft.day.compareTo(today) < 0)) {
+        dayKey(DateTime.parse(draft.day)) != draft.day) {
       throw ArgumentError('Invalid task or archived date');
     }
     return db.transaction(() async {
       await _archive(now);
+      // An explicit retroactive assignment must not rewrite an empty day's plan.
+      if (draft.day.compareTo(today) < 0) {
+        await db.customStatement(
+          'INSERT OR IGNORE INTO daily_summaries VALUES(?,0,0,?)',
+          [draft.day, stamp],
+        );
+      }
       final fields = [
         draft.title.trim(),
         draft.description.trim(),
@@ -163,13 +168,12 @@ class TaskRepository {
       await _archive(now);
       await db.customStatement(
         """UPDATE tasks SET deleted_utc=?,updated_utc=?,revision=revision+1
- WHERE id=? AND revision=? AND scheduled_date>=? AND deleted_utc IS NULL""",
+ WHERE id=? AND revision=? AND deleted_utc IS NULL""",
         [
           now.microsecondsSinceEpoch,
           now.microsecondsSinceEpoch,
           task.id,
           task.revision,
-          dayKey(now),
         ],
       );
       await _requireChange();

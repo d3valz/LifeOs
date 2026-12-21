@@ -37,21 +37,45 @@ void main() {
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       for (final entry in {
-        'Planner': 'Agenda',
+        'Planner': 'Next month',
         'Tracker': 'Finances',
         'Vault': 'Life Archive',
-        'Home': 'Today',
+        'Home': 'Denver.',
       }.entries) {
         await tester.tap(find.text(entry.key).last);
         await tester.pumpAndSettle();
-        expect(find.text(entry.value), findsOneWidget);
+        if (entry.key == 'Planner') {
+          expect(find.byTooltip(entry.value), findsOneWidget);
+        } else if (entry.key == 'Home') {
+          expect(find.textContaining(entry.value), findsOneWidget);
+          final scroll = find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          await tester.scrollUntilVisible(
+            find.text('Today'),
+            100,
+            scrollable: scroll,
+          );
+          expect(find.text('Today'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.byTooltip('Settings'),
+            -100,
+            scrollable: scroll,
+          );
+          await tester.pumpAndSettle();
+        } else {
+          expect(find.text(entry.value), findsOneWidget);
+        }
       }
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Preferences'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
+      expect(find.textContaining('Denver.'), findsOneWidget);
     });
   }
 }

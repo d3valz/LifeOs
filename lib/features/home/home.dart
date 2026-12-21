@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../settings/display_name.dart';
+import '../planner/events.dart';
+import 'weekly.dart';
+import '../planner/state.dart';
 import 'editor.dart';
 import 'progress.dart';
 import 'state.dart';
@@ -14,6 +18,8 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(localTimeProvider);
     final theme = Theme.of(context);
+    ref.watch(weekProvider);
+    final name = ref.watch(displayNameProvider).value;
     final greeting = now.hour < 12
         ? 'Good morning'
         : now.hour < 18
@@ -52,7 +58,10 @@ class HomePage extends ConsumerWidget {
                                 Semantics(
                                   header: true,
                                   child: Text(
-                                    greeting,
+                                    name == null
+                                        ? greeting
+                                        : '$greeting, $name.',
+                                    softWrap: true,
                                     style: theme.textTheme.headlineMedium
                                         ?.copyWith(fontWeight: FontWeight.bold),
                                   ),
@@ -117,6 +126,8 @@ class HomePage extends ConsumerWidget {
                       if (view.tasks.isEmpty)
                         const Text('Tap + to add your first task for today.'),
                       for (final task in view.tasks) TaskTile(task: task),
+                      const WeeklySection(),
+                      const Pins(nearest: true),
                     ]
                     .map(
                       (child) => child is WeekStrip
@@ -197,31 +208,41 @@ class TaskTile extends ConsumerWidget {
                     },
                   ),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          draft.title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                decoration: task.done
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                                color: task.done
-                                    ? colors.onSurfaceVariant
-                                    : null,
-                              ),
-                        ),
-                        if (draft.description.isNotEmpty)
-                          Text(draft.description),
-                        if (info.isNotEmpty)
-                          Text(
-                            info,
-                            style: TextStyle(color: colors.onSurfaceVariant),
+                  child: InkWell(
+                    excludeFromSemantics: true,
+                    onTap: archived
+                        ? null
+                        : () => editTask(
+                            context,
+                            DateTime.parse(draft.day),
+                            task,
                           ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            draft.title,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  decoration: task.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: task.done
+                                      ? colors.onSurfaceVariant
+                                      : null,
+                                ),
+                          ),
+                          if (draft.description.isNotEmpty)
+                            Text(draft.description),
+                          if (info.isNotEmpty)
+                            Text(
+                              info,
+                              style: TextStyle(color: colors.onSurfaceVariant),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -2,7 +2,7 @@
 ## Stack
 Flutter/Dart; Riverpod for dependency injection, state and reactive streams; Drift/SQLite relational database with migrations; GoRouter shell navigation; Android-native local notifications and file picker/share mechanisms where approved. Choose compatible maintained packages and record actual versions. Android primary; web preview may be limited by native plugins; don't compromise native persistence for web.
 ## Proposed project organization
-lib/app/{app,router,theme}; lib/core/{db,clock,formatting,notifications,activity,security}; lib/features/{home,planner,finance,allowance,savings,vault,settings}/{data,domain,presentation}; test/ plus integration_test/. Keep generated Drift outputs and migration schema snapshots using consistent conventions. No duplicate data between dashboards.
+lib/app/{app,router,theme}; lib/core/{db,clock,formatting,notifications,activity,security}; lib/features/{home,planner,finance,allowance,savings,vault,settings}/{data,domain,presentation}; test/ plus integration_test/. Keep generated Drift outputs and migration schema snapshots using consistent conventions. No duplicate data between dashboards. Home renders daily tasks and Weekly Objectives using the existing task and weekly providers. Keep the same weekly tables, occurrence keys, activity transactions and repositories across the UI relocation. Planner’s calendar and agenda read events only.
 ## Data model (logical, adapt names; all IDs stable)
 | Table | Core fields / constraints |
 |---|---|

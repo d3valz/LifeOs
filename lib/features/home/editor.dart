@@ -146,8 +146,8 @@ class _EditorState extends ConsumerState<TaskEditor> {
                 onPressed: () async {
                   final picked = await showDatePicker(
                     context: context,
-                    initialDate: day.isBefore(today) ? today : day,
-                    firstDate: today,
+                    initialDate: day,
+                    firstDate: DateTime(1),
                     lastDate: DateTime(9999, 12, 31),
                     currentDate: today,
                   );

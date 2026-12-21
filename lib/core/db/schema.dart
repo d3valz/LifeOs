@@ -1,5 +1,32 @@
 import 'package:drift/drift.dart';
 
+Future<void> installV4(GeneratedDatabase db) async {
+  await db.customStatement('''CREATE TABLE events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL CHECK(length(trim(title))>0),
+ day TEXT NOT NULL, minute INTEGER CHECK(minute BETWEEN 0 AND 1439),
+ description TEXT NOT NULL, pinned INTEGER NOT NULL CHECK(pinned IN (0,1))
+)''');
+  await db.customStatement('''CREATE INDEX events_day ON events(day,minute)''');
+  await db.customStatement('''CREATE TABLE weekly_tasks (
+ id INTEGER PRIMARY KEY, week TEXT NOT NULL, title TEXT NOT NULL CHECK(length(trim(title))>0),
+ description TEXT NOT NULL, repeat INTEGER NOT NULL CHECK(repeat IN (0,1)),
+ series_id INTEGER REFERENCES weekly_tasks(id), source_id INTEGER REFERENCES weekly_tasks(id),
+ created_utc INTEGER NOT NULL, completed_utc INTEGER, completed_date TEXT, offset_minutes INTEGER,
+ revision INTEGER NOT NULL DEFAULT 0, deleted_utc INTEGER,
+ UNIQUE(week,series_id), UNIQUE(week,source_id)
+)''');
+  await db.customStatement('''CREATE TABLE weekly_summaries (
+ week TEXT PRIMARY KEY, assigned INTEGER NOT NULL CHECK(assigned>0),
+ completed INTEGER NOT NULL CHECK(completed BETWEEN 0 AND assigned), finalized_utc INTEGER NOT NULL
+);''');
+}
+
+Future<void> installV3(GeneratedDatabase db) =>
+    db.customStatement('''CREATE TABLE preferences (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL CHECK(length(trim(value)) > 0)
+);''');
+
 Future<void> installV2(GeneratedDatabase db) async {
   await db.transaction(() async {
     await db.customStatement('''CREATE TABLE tasks (

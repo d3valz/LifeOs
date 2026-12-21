@@ -28,19 +28,26 @@ final storageReadyProvider = FutureProvider<void>((ref) async {
 
 class LifeDatabase extends GeneratedDatabase {
   LifeDatabase(super.executor);
+
+  Future<void> _upgrade(int from, int to) => transaction(() async {
+    if (to != 4 || from < 0 || from >= to) {
+      throw StateError('Unsupported LifeOS schema migration from $from to $to');
+    }
+    if (from < 2) await installV2(this);
+    if (from < 3) await installV3(this);
+    await installV4(this);
+  });
+
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 4;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => const [];
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => installV2(this),
-    onUpgrade: (m, from, to) async {
-      if (from == 1 && to == 2) return installV2(this);
-      throw StateError('Unsupported LifeOS schema migration from $from to $to');
-    },
+    onCreate: (m) => _upgrade(0, schemaVersion),
+    onUpgrade: (m, from, to) => _upgrade(from, to),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
