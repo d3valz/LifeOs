@@ -1,0 +1,13 @@
+# LifeOS coding agent instructions
+These instructions apply to LifeOS. Whether located in the package or copied into project root, resolve supporting specifications under LifeOS_Development_Package/ (or alongside this file if inside the package).
+
+- Read MASTER_SPEC.md, DECISIONS.md, DESIGN_SYSTEM.md, ARCHITECTURE.md, ROADMAP.md, ACCEPTANCE_TESTS.md, all modules/*.md and ui_references/README.md before coding. Inspect existing project, package versions and Git status; preserve user changes.
+- Confirmed requirements take precedence over mockups and proposals. DECISIONS.md documents unresolved preferences and later scope amendments. Do not silently turn illustrative data or provisional proposals into permanent behavior.
+- Build incrementally, beginning with Phase 1 only unless the user requests more. Present a concise plan, identify blockers, then implement. Ask before changing architecture or making destructive modifications. Prefer supported stable dependencies compatible with the actually installed Flutter and Android toolchain; do not arbitrarily pin outdated packages.
+- Flutter/Dart, Riverpod, Drift/SQLite, GoRouter; Android first, fully offline core. Use a feature-oriented structure and shared domain services; one real database, no duplicate stores.
+- No external accounts, bank access, credentials, telemetry, AI/cloud dependencies or runtime network requests for core features. Never log real finances or private content. Store amounts as integer centavos. Activity completion is actual device time, not scheduled date.
+- Match the design system; images are illustrative and must not be copied as an inaccessible bitmap UI. Native responsive widgets, functional controls, accessible touch targets, respect safe areas. No fake data in production, no dead buttons, no placeholder claims of security.
+- Preserve app ID and existing Flutter scaffolding. Add migrations, never destroy user databases. Record assumptions, changed files, test results, limitations and remaining work in docs/development/PROGRESS.md.
+- Run formatter, analyzer, focused unit/widget tests per phase; run Android build/device smoke test when available. Never report a test as passed unless run successfully. Do not expose signing keys, user data, local credentials or wireless pairing codes.
+- Do not invent additional primary tabs. Home, Planner, Tracker, Vault only; Settings and detail screens are secondary routes.
+- If the user has not confirmed a pending decision, use a reversible configuration only when needed and document it, or defer the affected behavior. Security-sensitive items must remain disabled until correctly implemented and verified.

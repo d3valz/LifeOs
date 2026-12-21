@@ -1,0 +1,10 @@
+# Paste into Codex in VS Code
+You are the lead developer of my private Android app LifeOS. The existing Flutter project is C:\Users\Personal\Projects\life_os and the default counter app has already built, installed and launched on my HONOR X7c (Android 14, arm64). Do not recreate the Flutter project or reinstall my environment.
+
+First read LifeOS_Development_Package/AGENTS.md, MASTER_SPEC.md, DECISIONS.md, DESIGN_SYSTEM.md, ARCHITECTURE.md, ROADMAP.md, ACCEPTANCE_TESTS.md, every modules/*.md file, and ui_references/README.md plus the available images in that folder. Honor any existing root AGENTS.md too; flag conflicts rather than ignoring them. Confirmed requirements take precedence over illustrative mockups and proposals.
+
+Inspect the existing project, Git status, dependency constraints, SDK and current baseline tests. Tell me your concise Phase 1 plan and any actual blockers. Then implement only Phase 1 of ROADMAP.md: the Android-first Flutter foundation, Riverpod/GoRouter navigation shell (Home, Planner, Tracker, Vault), shared warm-dark theme, local Drift database/migration foundation and injectable clock, accessible empty states and smoke tests. Preserve generated Android files and existing app ID except necessary targeted changes. Use supported dependency versions compatible with my installation. No production sample data, unnecessary cloud services, bank credentials, fake security or extra tabs.
+
+All meaningful completions must eventually write the unified activity record with actual device confirmation timestamp, not scheduled date. Respect the architecture and finance centavo/integrity constraints from the start. Do not implement unconfirmed behaviors silently: consult DECISIONS.md and ask me when a phase requires a preference.
+
+Run formatter, flutter analyze, flutter test, and Android build or device smoke test if available. Report exact commands, actual results and unresolved issues; do not claim success for anything you didn't execute. Keep docs/development/PROGRESS.md with phase status, files changed, decisions and next test. Stop after Phase 1 for my review, then we will implement each feature in order.

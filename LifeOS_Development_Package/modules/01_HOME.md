@@ -1,0 +1,8 @@
+# 01 — Daily Dashboard (confirmed)
+## UI
+Greeting based on local time and current date, settings, large ring and completed/total, Monday–Sunday daily completion strip, collapsible previous-day unfinished recovery (only when applicable), Today's Main Tasks with plus, compact Home finance card. Scroll vertically, four tabs fixed. Completion animates with subtle haptic and accessible feedback.
+## Tasks
+Title required, optional description, priority low/normal/high, scheduled local date (defaults today), optional time/reminder. Add/edit/delete/reschedule/complete/uncomplete; confirmation or undo for destructive operations. No fixed count. All equal weight. Completed/assigned ×100 rounded nearest integer; 0 for no tasks. Add/remove/reschedule/recheck updates immediately. Distinguish no-tasks day, 0% with tasks, future dates (dash).
+## Reset
+At local midnight or next startup/resume, archive historical snapshot and list; show only current date's scheduled tasks. New day may already have planned tasks. No autocarry. Detect changes while active and after downtime. History remains accessible.
+Recover individual unfinished tasks from yesterday or older history. New pending task for today with source reference and no completion timestamp; retain previous record/statistics; prevent duplicate source recovery same target date, mark recovered in recovery view. Do not silently move original. Completing recovered task writes one actual-time activity. Past tasks selected in Planner may be corrected explicitly; preserve finalized historical stats unless user explicitly corrects them. Events, savings and reminders excluded from progress.

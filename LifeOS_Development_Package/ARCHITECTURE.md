@@ -1,0 +1,38 @@
+# Architecture and database blueprint
+## Stack
+Flutter/Dart; Riverpod for dependency injection, state and reactive streams; Drift/SQLite relational database with migrations; GoRouter shell navigation; Android-native local notifications and file picker/share mechanisms where approved. Choose compatible maintained packages and record actual versions. Android primary; web preview may be limited by native plugins; don't compromise native persistence for web.
+## Proposed project organization
+lib/app/{app,router,theme}; lib/core/{db,clock,formatting,notifications,activity,security}; lib/features/{home,planner,finance,allowance,savings,vault,settings}/{data,domain,presentation}; test/ plus integration_test/. Keep generated Drift outputs and migration schema snapshots using consistent conventions. No duplicate data between dashboards.
+## Data model (logical, adapt names; all IDs stable)
+| Table | Core fields / constraints |
+|---|---|
+| tasks | id, title, description?, scheduledLocalDate, priority, reminderId?, createdAtUtc, completedAtUtc?, completedLocalDate?, tzId/offset?, status, sourceTaskId?, weeklyObjectiveId?, archivedAt?, updatedAt; unique(sourceTaskId, scheduledLocalDate) for recovery |
+| daily_summaries | date PK, assignedCount, completedCount, finalizedAtUtc; immutable final snapshot unless explicit historical correction |
+| weekly_objectives | id, weekStartLocalDate, title, description?, priority, status, completedAtUtc?, completedLocalDate?, sourceObjectiveId?, recurrenceId?, createdAtUtc; unique(sourceObjectiveId, weekStartLocalDate) |
+| weekly_summaries | weekStart PK, assignedCount, completedCount, finalizedAtUtc |
+| recurrence_templates | id, scope, rule, title, enabled, date bounds; if approved unique occurrence(templateId, periodKey) |
+| events | id, title, localDate, startTime?, endTime?, allDay, timezone?, description?, category?, pinned, reminderId?, createdAtUtc |
+| accounts | id, name, type, icon, openingCentavos (metadata, not separately summed), archived, sortOrder, createdAtUtc |
+| transactions | id, type, amountCentavos positive, sourceAccountId?, destinationAccountId?, title, description?, effectiveAtUtc, createdAtUtc, receivableId?, allowanceReceiptId?, reversalOf?, operationKey unique; adjustment prior/new metadata |
+| receivables | id, title, expectedCentavos, description?, source?, expectedLocalDate?, reminderId?, cancelledAt?, createdAtUtc, updatedAtUtc; derive outstanding and status from valid linked receipts |
+| allowance_rules | id, effectiveFromLocalDate, expectedCentavos, weekday mask, active period, enabled |
+| allowance_occurrences | id, ruleId, localDate, expectedCentavos, status expected/received/skipped/not-confirmed, actualCentavos?, exceptionReason?, transactionId?, confirmedAtUtc?; unique(ruleId, localDate) |
+| allocation_rules | id, effective time, saving basis points 0..10000, optional goal routing, user confirmed |
+| allocation_records | id, allowance occurrence/receipt reference, rule snapshot, receivedCentavos, plannedSavingCentavos, plannedSpendingCentavos, confirmedAt?; unique receipt |
+| goals | id, title, targetCentavos, deadlineLocalDate?, status, icon, createdAtUtc, reachedAtUtc? |
+| reserve_movements | id, goalId, accountId, signedCentavos, kind reserve/release/relocate/reversal, linkedTransactionId?, operationKey unique, confirmedAtUtc, localDate |
+| activity_records | id, sourceModule, entityId, occurrenceKey, category, title snapshot or redacted label, scheduledLocalDate?, completedAtUtc, completionLocalDate, timezoneId/offset, status active/revoked, revokedAtUtc?, logicalAccomplishmentKey?, unique(sourceModule, entityId, occurrenceKey); index completionLocalDate, category, status |
+| milestones | id, sourceActivityId?, title, achievedAtUtc, localDate, category, notes?, status; unique source + milestone type |
+| notes/journal/ideas/bookmarks | id, type, title, body/link, tags, folderId?, created/updated time, pinned, protected flag, deletedAt?, optional mood/status/date; use dedicated tables if better |
+| folders/attachments | id, collection, parentId?, filename, mime, bytes, manageable relative path, protected, hash?; owner links via attachment join; never untrusted absolute paths |
+| preferences/reminders | key/value typed preferences; reminder id, source, next trigger, platform ID, enabled, state; no secrets in plaintext prefs |
+
+Foreign keys, indexes on dates/account/receivable, CHECK for valid integer amounts and statuses; unique idempotency keys. Use SQLite transactions for multi-record ops. Where derived balances are cached, rebuild/check against ledger and don't double-add opening balance.
+## Time & resets
+Clock abstraction injectable in tests. Capture one instant on user confirmation; UTC + original local date, time zone ID when available and offset. Treat civil date keys independently of timezone conversion. Startup, resume, foreground date checks and boundary timer trigger idempotent reconciliation. Handle skipped days/weeks, DST and clock/timezone changes; preserve original completion date. Scheduled dates vs actual completion distinct. Archive period statistics without mutating source records; late completion of historical item updates actual-date activity, not historical finalized plan percentage unless explicit correction. Recovered incomplete item becomes new pending occurrence with source link. Weekly period independent. No background midnight service for correctness.
+## Financial invariants
+Ledger is balance authority; opening transaction recorded once. Available = sum of non-archived balances; archive only zero-balance accounts. Pending = expected minus valid receipts for non-cancelled receivables; projected = available + pending. Confirm receive writes credit + linkage atomically; no overpay, no replay. Correct errors with reversals/replacements atomically; ensure downstream invariants and reconcile linked receivables/allowance/allocations. Transfers equal debit and credit, do not inflate income. Reject expenses/transfers exceeding available account funds; for reserves either spend only unreserved funds or explicitly release first. Reserve funds remain owned, not income or expense; sum reserved per account <= balance and per goal not double count. Transfer of reserved funds requires explicit reserve relocation. Use deterministic integer rounding (save share rounded to nearest centavo; spend = received minus save). Rates effective prospectively, preserve historic rule snapshots. Expected allowance is forecast, not confirmed cash or regular receivable; don't add forecasts to projected finance unless explicitly booked without duplication.
+## Activity
+See modules/06_ACTIVITY_LEDGER.md. Completion and activity write in same database transaction, maintain active occurrence uniqueness. Use reactive aggregate queries, read models not parallel duplicated counters.
+## Security & backup
+App-private storage, protect exported files. No real private storage until authenticated encryption at rest is implemented (including metadata/thumbnail/temp/FTS leakage). Android Keystore key wrapping and authenticated encryption; vetted library, fail closed; biometrics/device credential only as supported. Avoid custom PIN unless securely designed with rate limiting, KDF and recovery. Backup user-initiated, encrypted authenticated archive with manifest, schema version, attachment checksums; portable key derived from user passphrase, not device-only key. Validate and stage import, transactional replacement, confirm and preserve rollback, prevent zip traversal. Disable unencrypted Android cloud backups of sensitive data or explicitly exclude; no secrets in logs. Notifications redacted when appropriate.

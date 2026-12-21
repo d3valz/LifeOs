@@ -1,0 +1,9 @@
+# 02 — Planner
+Confirmed: clickable calendar with weekly tasks/reset and upcoming event pins.
+## Layout and interactions
+Monthly calendar grid Monday–Sunday, previous/next month, swipe, Today button. Each date (past/future) tappable; highlight selected date, distinguish today, show task and event dots with accessible labels. Inline agenda below shows tasks, ordinary events, optional finance reminders. Tap item opens details, + opens add with selected date, long press opens quick add. Date change does not change active weekly task list. Show empty states.
+Schedule daily tasks using Home's shared entities; they appear automatically on scheduled date, count only toward assigned-day task progress. Past date agenda is accessible and late completion uses actual completion time.
+## Weekly objectives
+Independent weekly list and progress bar, add/edit/delete/complete/check, scope is calendar week, not a fixed number. Equal-weight completed/total with empty 0%. Proposed Monday 00:00 local boundary; archive previous weekly stats and tasks, new week starts with assigned objectives only. Confirm manual selective carryover vs fresh/automatic before implementing final recovery policy. Optional recurring templates not confirmed; no automatic duplicate generation. Proposed Work on today creates linked daily action; completing daily action does not complete weekly objective. Completion writes actual timestamp.
+## Pinned events
+Title and date required; optional time/all-day, description, category and reminder. Create/edit/delete; pin toggle separate from deletion. Pinned upcoming events sorted nearest date, countdown by local calendar days (Today if same date), past events persist but leave upcoming list. Show on calendar whether pinned or not. Proposed nearest pin on Home opt-in pending confirmation. Events never count toward task percentages or contribute automatically as completed goals.
