@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -159,9 +161,22 @@ class Figure extends StatelessWidget {
         ),
         Text(
           value,
-          style: large
-              ? Theme.of(context).textTheme.headlineMedium
-              : Theme.of(context).textTheme.titleMedium,
+          style:
+              (large
+                      ? Theme.of(context).textTheme.headlineMedium
+                      : Theme.of(context).textTheme.titleMedium)
+                  ?.copyWith(
+                    color:
+                        label.contains('Pending') || label.contains('Expected')
+                        ? InkTone.gold
+                        : label.contains('Reserved') ||
+                              label.contains('Planned')
+                        ? InkTone.blue
+                        : label.contains('Spent')
+                        ? InkTone.coral
+                        : InkTone.teal,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
         ),
       ],
     ),
@@ -175,7 +190,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     color: Theme.of(context).colorScheme.surface,
     margin: const EdgeInsets.only(bottom: 12),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -183,5 +198,65 @@ class Panel extends StatelessWidget {
         children: children,
       ),
     ),
+  );
+}
+
+class BalancePair extends StatelessWidget {
+  const BalancePair(
+    this.a,
+    this.first,
+    this.b,
+    this.second,
+    this.left,
+    this.right, {
+    super.key,
+  });
+  final String a, b, first, second;
+  final Color left, right;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (c, box) {
+      final width =
+          box.maxWidth <
+              MediaQuery.textScalerOf(c).scale(17) *
+                  [
+                    first.length,
+                    second.length,
+                    12,
+                  ].reduce((a, b) => a > b ? a : b) *
+                  1.32
+          ? box.maxWidth
+          : (box.maxWidth - 12) / 2;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (final (label, value, color) in [
+              (a, first, left),
+              (b, second, right),
+            ])
+              SizedBox(
+                width: width,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: Theme.of(c).textTheme.bodySmall),
+                    Text(
+                      value,
+                      style: heading.copyWith(
+                        fontSize: 19,
+                        color: color,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    },
   );
 }

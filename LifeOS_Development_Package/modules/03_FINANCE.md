@@ -9,3 +9,7 @@ Title, positive expected amount, optional description, source/person, expected d
 Group by date; filter account, type, date range; green income and orange expense with signs, neutral transfer. View detail and reverse/correct. Proposed daily balance chart (1W/1M/3M/1Y/All) based on actual ledger; no invented prior data. No financial balance resets.
 ## Integration
 Home compact available/pending, account and outstanding counts, eye icon and navigation to finances. Keep payment reminders outside the event-only Planner and task progress. Only meaningful confirmed savings/goal milestones contribute to Vault; ordinary income/expense/transfer/balance edits do not count. No bank credentials/network, category budgets, investment tracking. Allowance/savings is an explicitly added scoped extension.
+
+## v1.1 post-installation refinements · December 21, 2026
+
+Planned spending is a Tracker detail screen. Each outstanding item stores expected PHP centavos, title, optional note, account preference, payment date, and selection. Planned and Ordered are forecasts. New items start selected. Cancelled, deleted and Paid items do not affect projections. Projected owned and projected spendable subtract selected costs from their respective balances. Show over-allocation and avoid division by zero. Confirmation accepts a positive actual amount from one active account within its unreserved funds. Commit the expense, payment link and status atomically. Corrections relink payment history. Reversal reopens the prior status. No activity credit for a purchase.

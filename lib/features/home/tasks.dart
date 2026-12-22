@@ -16,6 +16,7 @@ class Counts {
 
 class TaskDraft {
   final String title, description, priority, day;
+  final String? category;
   final int? minute;
   const TaskDraft(
     this.title,
@@ -23,6 +24,7 @@ class TaskDraft {
     this.description = '',
     this.priority = 'Normal',
     this.minute,
+    this.category,
   });
 }
 
@@ -41,6 +43,7 @@ class Task {
         description: row.read('description'),
         priority: row.read('priority'),
         minute: row.readNullable('minute'),
+        category: row.readNullable('category'),
       );
 }
 
@@ -81,36 +84,46 @@ class TaskRepository {
       .map(Task.new)
       .get();
 
-  Future<Schedule> load(DateTime now, {String? selected}) =>
-      db.transaction(() async {
-        await _archive(now);
-        final today = dayKey(now);
-        final stats = <String, Counts>{};
-        final rows = await db
-            .customSelect(
-              """
+  Future<Schedule> load(
+    DateTime now, {
+    String? selected,
+    bool weekOnly = false,
+  }) => db.transaction(() async {
+    await _archive(now);
+    final today = dayKey(now);
+    final stats = <String, Counts>{};
+    final rows = await db
+        .customSelect(
+          """
  SELECT day,assigned,completed FROM daily_summaries WHERE day < ?
+ ${weekOnly ? 'AND day>=?' : ''}
  UNION ALL SELECT scheduled_date,count(*),count(completed_utc) FROM tasks
  WHERE deleted_utc IS NULL AND scheduled_date>=?
+ ${weekOnly ? 'AND scheduled_date<?' : ''}
  GROUP BY scheduled_date ORDER BY 1 DESC
  """,
-              variables: [Variable(today), Variable(today)],
-            )
-            .get();
-        for (final row in rows) {
-          stats[row.read<String>('day')] = Counts(
-            row.read('completed'),
-            row.read('assigned'),
-          );
-        }
-        return (
-          stats: stats,
-          tasks: await _tasks(selected ?? today, today),
-          yesterday: selected == null
-              ? await _tasks(dayKey(shift(now, -1)), today)
-              : <Task>[],
-        );
-      });
+          variables: [
+            Variable(today),
+            if (weekOnly) Variable(dayKey(shift(now, 1 - now.weekday))),
+            Variable(today),
+            if (weekOnly) Variable(dayKey(shift(now, 8 - now.weekday))),
+          ],
+        )
+        .get();
+    for (final row in rows) {
+      stats[row.read<String>('day')] = Counts(
+        row.read('completed'),
+        row.read('assigned'),
+      );
+    }
+    return (
+      stats: stats,
+      tasks: await _tasks(selected ?? today, today),
+      yesterday: selected == null
+          ? await _tasks(dayKey(shift(now, -1)), today)
+          : <Task>[],
+    );
+  });
 
   Future<void> save(TaskDraft draft, {Task? original}) {
     final now = clock();
@@ -135,17 +148,18 @@ class TaskRepository {
         draft.priority,
         draft.day,
         draft.minute,
+        draft.category,
         stamp,
       ];
       if (original == null) {
         await db.customStatement(
-          """INSERT INTO tasks(title,description,priority,scheduled_date,minute,updated_utc,created_utc)
- VALUES(?,?,?,?,?,?,?)""",
+          """INSERT INTO tasks(title,description,priority,scheduled_date,minute,category,updated_utc,created_utc)
+ VALUES(?,?,?,?,?,?,?,?)""",
           [...fields, stamp],
         );
       } else {
         await db.customStatement(
-          """UPDATE tasks SET title=?,description=?,priority=?,scheduled_date=?,minute=?,updated_utc=?,revision=revision+1
+          """UPDATE tasks SET title=?,description=?,priority=?,scheduled_date=?,minute=?,category=?,updated_utc=?,revision=revision+1
  WHERE id=? AND revision=? AND deleted_utc IS NULL""",
           [...fields, original.id, original.revision],
         );
@@ -177,6 +191,7 @@ class TaskRepository {
         ],
       );
       await _requireChange();
+      await ActivityLedger(db).revokeToday('tasks', task.id, now);
     });
   }
 
@@ -186,8 +201,8 @@ class TaskRepository {
     return db.transaction(() async {
       await _archive(now);
       await db.customStatement(
-        """INSERT INTO tasks(title,description,priority,minute,scheduled_date,created_utc,updated_utc,source_id,recovered_for)
- SELECT title,description,priority,minute,?,?,?,id,? FROM tasks
+        """INSERT INTO tasks(title,description,priority,minute,category,scheduled_date,created_utc,updated_utc,source_id,recovered_for)
+ SELECT title,description,priority,minute,category,?,?,?,id,? FROM tasks
  WHERE id=? AND scheduled_date<? AND completed_utc IS NULL AND deleted_utc IS NULL
  ON CONFLICT DO NOTHING""",
         [
@@ -237,7 +252,7 @@ class TaskRepository {
           confirmed: now,
         );
       } else {
-        await ledger.revoke('tasks', task.id.toString(), 'completion', now);
+        await ledger.revokeToday('tasks', task.id, now);
       }
     });
   }

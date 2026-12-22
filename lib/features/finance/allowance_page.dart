@@ -1,3 +1,6 @@
+import 'repository.dart';
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,7 +25,13 @@ class _AllowanceState extends ConsumerState<AllowancePage> {
     final monday = calendarDay(day, 1 - day.weekday);
     final days = List.generate(7, (i) => calendarDay(monday, i));
     return Scaffold(
-      appBar: AppBar(title: const Text('Allowance')),
+      appBar: AppBar(
+        actions: const [
+          BadgeIcon(Icons.school_outlined, InkTone.peach),
+          SizedBox(width: 16),
+        ],
+        title: const Text('Allowance'),
+      ),
       body: SafeArea(
         child: FinanceView((f) {
           final school = f.school;
@@ -35,19 +44,18 @@ class _AllowanceState extends ConsumerState<AllowancePage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              VisibilityButton(f),
+              Align(
+                alignment: Alignment.centerRight,
+                child: VisibilityButton(f),
+              ),
               if (f.hidden)
                 const Text('Show amounts to manage allowance.')
               else ...[
+                AllocationPreview(f, day, key: ValueKey(rate)),
                 Panel([
                   if (rate == null)
                     const Text(
                       'Choose a spending and savings split before confirming your first receipt.',
-                    )
-                  else
-                    Text(
-                      '${100 - rate}% spending · $rate% savings',
-                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   OutlinedButton.icon(
                     onPressed: () => setupSchool(context, f, now),
@@ -94,12 +102,26 @@ class _AllowanceState extends ConsumerState<AllowancePage> {
                   onPressed: () => setState(() => selected = null),
                   child: const Text('This week'),
                 ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final d in days)
+                      if (school.expected(d) > 0 ||
+                          school.exceptions.containsKey(schoolDay(d)))
+                        ActionChip(
+                          label: Text(weekdayPreview(school, d)),
+                          onPressed: () => setState(() => selected = d),
+                        ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Panel([
                   Figure(
-                    'Expected',
+                    'Weekly projection',
                     php(days.fold<int>(0, (n, d) => n + school.expected(d))),
                   ),
-                  Figure('Confirmed', php(sum((a) => a.received))),
+                  Figure('Received this week', php(sum((a) => a.received))),
                   const Divider(),
                   Figure(
                     'Planned spending',
@@ -139,6 +161,25 @@ class _AllowanceState extends ConsumerState<AllowancePage> {
       ),
     );
   }
+}
+
+String weekdayPreview(School school, DateTime date) {
+  final paid = school.allocations.containsKey(schoolDay(date));
+  final value = school.expected(date);
+  final name = const [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ][date.weekday - 1];
+  return '$name · ${paid
+      ? "Received"
+      : value == 0
+      ? "Skipped"
+      : "Expected"}';
 }
 
 class _DayCard extends StatelessWidget {
@@ -259,5 +300,146 @@ class _DayCard extends StatelessWidget {
     if (context.mounted && goal != null) {
       contribute(context, f, goal, receipt: allocation.receipt.day);
     }
+  }
+}
+
+class AllowancePrompt extends ConsumerWidget {
+  const AllowancePrompt({super.key});
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    final date = ref.watch(localTimeProvider.select((d) => calendarDay(d, 0)));
+    final f = ref.watch(financeProvider).value;
+    if (f == null ||
+        f.hidden ||
+        f.school.expected(date) == 0 ||
+        f.school.allocations.containsKey(schoolDay(date))) {
+      return const SizedBox.shrink();
+    }
+    final amount = f.school.expected(date);
+    return Panel([
+      Figure('Allowance today', php(amount)),
+      Wrap(
+        spacing: 6,
+        children: [
+          FilledButton(
+            onPressed: () => f.school.rate == null
+                ? setupSchool(c, f, date)
+                : confirmAllowance(c, f, date),
+            child: const Text('Confirm Received'),
+          ),
+          TextButton(
+            onPressed: () => editExpected(c, f, date),
+            child: const Text('Edit Amount'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final repo = ref.read(financeRepositoryProvider);
+              if (await confirm(
+                    c,
+                    'Skip today’s allowance?',
+                    'No income will be recorded. You can restore this date in Allowance.',
+                    'Skip',
+                  ) &&
+                  c.mounted) {
+                await perform(
+                  c,
+                  () => repo.exception(
+                    operationKey(),
+                    date,
+                    amount: 0,
+                    reason: 'Skipped',
+                  ),
+                );
+              }
+            },
+            child: const Text('Skip'),
+          ),
+        ],
+      ),
+      if (f.school.rate == null)
+        const Text('Choose your split first, then confirm the receipt.'),
+    ]);
+  }
+}
+
+class AllocationPreview extends ConsumerStatefulWidget {
+  const AllocationPreview(this.finance, this.selected, {super.key});
+  final Finance finance;
+  final DateTime selected;
+  @override
+  ConsumerState<AllocationPreview> createState() => _AllocationState();
+}
+
+class _AllocationState extends ConsumerState<AllocationPreview> {
+  int? draft;
+  @override
+  Widget build(BuildContext c) {
+    final school = widget.finance.school;
+    final rate = draft ?? school.rate;
+    final base = school.rule(widget.selected).amount;
+    final date = widget.selected;
+    final month = List.generate(
+      DateTime(date.year, date.month + 1, 0).day,
+      (i) => DateTime(date.year, date.month, i + 1),
+    );
+    final expected = month.fold<int>(0, (n, d) => n + school.expected(d));
+    final received = month.fold<int>(
+      0,
+      (n, d) => n + (school.allocations[schoolDay(d)]?.received ?? 0),
+    );
+    return Column(
+      children: [
+        Panel([
+          Figure('Expected per school day', php(base), large: true),
+          if (rate != null) ...[
+            Text('Spending ${100 - rate}% · Savings $rate%'),
+            Slider(
+              value: rate.toDouble(),
+              max: 100,
+              divisions: 100,
+              label: '$rate% savings',
+              semanticFormatterCallback: (v) => '${v.round()}% savings',
+              onChanged: (v) => setState(() => draft = v.round()),
+            ),
+            BalancePair(
+              'Spend · ${100 - rate}%',
+              php(base - savingShare(base, rate)),
+              'Save · $rate%',
+              php(savingShare(base, rate)),
+              InkTone.peach,
+              InkTone.sage,
+            ),
+            if (draft != null && draft != school.rate)
+              FilledButton(
+                onPressed: () => perform(
+                  c,
+                  () => ref
+                      .read(financeRepositoryProvider)
+                      .split(operationKey(), rate),
+                ),
+                child: const Text('Apply split to future receipts'),
+              ),
+          ],
+        ]),
+        Panel([
+          Text(
+            MaterialLocalizations.of(c).formatMonthYear(date),
+            style: Theme.of(c).textTheme.titleMedium,
+          ),
+          Figure(
+            'Daily projection · ${dateLabel(c, date)}',
+            php(school.expected(date)),
+          ),
+          Figure(
+            'Received for this date',
+            php(school.allocations[schoolDay(date)]?.received ?? 0),
+          ),
+          const Divider(),
+          Figure('Monthly projection', php(expected)),
+          Figure('Received this month', php(received)),
+          const Text('By allowance date'),
+        ]),
+      ],
+    );
   }
 }

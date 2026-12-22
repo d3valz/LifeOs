@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,6 +28,7 @@ class _EditorState extends ConsumerState<TaskEditor> {
   final form = GlobalKey<FormState>();
   late DateTime day = widget.day;
   TaskDraft? get draft => widget.task?.draft;
+  late String? category = draft?.category;
   late String priority = draft?.priority ?? 'Normal';
   late int? minute = draft?.minute;
   String title = '', description = '';
@@ -50,6 +53,7 @@ class _EditorState extends ConsumerState<TaskEditor> {
               child: const Text('Cancel'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: InkTone.coral),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Delete'),
             ),
@@ -72,6 +76,7 @@ class _EditorState extends ConsumerState<TaskEditor> {
                 dayKey(day),
                 description: description,
                 priority: priority,
+                category: category,
                 minute: minute,
               ),
               original: widget.task,
@@ -129,6 +134,7 @@ class _EditorState extends ConsumerState<TaskEditor> {
                 onSaved: (v) => description = v!,
               ),
               const SizedBox(height: 12),
+              CategoryField(category, (v) => category = v),
               DropdownButtonFormField<String>(
                 initialValue: priority,
                 decoration: const InputDecoration(labelText: 'Priority'),

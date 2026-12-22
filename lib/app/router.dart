@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,13 +18,52 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => Scaffold(
           body: shell,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: shell.currentIndex,
-            onDestinationSelected: (index) => shell.goBranch(index),
-            destinations: [
-              for (final page in Dashboard.values)
-                NavigationDestination(icon: Icon(page.icon), label: page.label),
-            ],
+          bottomNavigationBar: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            child: ColoredBox(
+              color: InkTone.card,
+              child: SafeArea(
+                top: false,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: AnimatedAlign(
+                        alignment: Alignment(
+                          -1 + 2 * shell.currentIndex / 3,
+                          0,
+                        ),
+                        duration: motion(context),
+                        curve: Curves.easeOutCubic,
+                        child: FractionallySizedBox(
+                          widthFactor: .25,
+                          heightFactor: 1,
+                          child: Container(
+                            margin: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    NavigationBar(
+                      animationDuration: motion(context),
+                      selectedIndex: shell.currentIndex,
+                      onDestinationSelected: (index) => shell.goBranch(index),
+                      destinations: [
+                        for (final page in Dashboard.values)
+                          NavigationDestination(
+                            icon: Icon(page.icon),
+                            selectedIcon: Icon(page.icon, color: InkTone.teal),
+                            label: page.label,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
         branches: [

@@ -5,6 +5,8 @@ import 'models.dart';
 import 'repository.dart';
 import 'shared.dart';
 
+part 'plan_forms.dart';
+
 typedef Fields = List<Widget> Function(BuildContext, VoidCallback);
 
 Future<void> schoolForm(
@@ -296,29 +298,82 @@ void editException(BuildContext context, Finance f, DateTime date) {
   );
 }
 
+int? previewMoney(String input) {
+  try {
+    return parseMoney(input);
+  } on FinanceError {
+    return null;
+  }
+}
+
 void confirmAllowance(BuildContext context, Finance f, DateTime day) {
   var amount = decimal(f.school.expected(day));
-  int? account;
+  int? account = f.active.where((a) => a.name == 'Cash').firstOrNull?.id, goal;
   final rate = f.school.rate!;
+  bool reserve = false;
   schoolForm(
     context,
-    'Receive allowance',
-    (context, refresh) => [
-      Text(MaterialLocalizations.of(context).formatFullDate(day)),
-      _amount(amount, (v) => amount = v, label: 'Actual receipt'),
-      _accounts(f, account, (id) => account = id, receiving: true),
-      Text(
-        '${100 - rate}% spending · $rate% savings. This records income only.',
-      ),
-    ],
+    'Confirm allowance receipt',
+    (context, refresh) {
+      final paid = previewMoney(amount);
+      final saving = paid == null ? null : savingShare(paid, rate);
+      return [
+        Text(MaterialLocalizations.of(context).formatFullDate(day)),
+        _amount(amount, (v) {
+          amount = v;
+          refresh();
+        }, label: 'Actual receipt'),
+        _accounts(f, account, (id) => account = id, receiving: true),
+
+        if (paid != null && saving != null)
+          Panel([
+            Text('Preview · $rate% savings'),
+            Figure('Planned spending', php(paid - saving)),
+            Figure('Savings target', php(saving)),
+          ]),
+        if (rate > 0)
+          SwitchListTile(
+            title: const Text('Reserve savings now'),
+            value: reserve,
+            onChanged: (v) {
+              reserve = v;
+              refresh();
+            },
+          ),
+        if (reserve)
+          DropdownButtonFormField<int>(
+            initialValue: goal,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Savings goal'),
+            items: [
+              for (final g in f.school.goals.values)
+                if (f.school.inGoal(g.id) < g.target)
+                  DropdownMenuItem(
+                    value: g.id,
+                    child: Text(g.title, overflow: TextOverflow.ellipsis),
+                  ),
+            ],
+            onChanged: (v) => goal = v,
+          ),
+        if (reserve &&
+            !f.school.goals.values.any((g) => f.school.inGoal(g.id) < g.target))
+          const Text('Create an unfinished goal in Savings first.'),
+        if (paid != null)
+          Text(
+            'Record ${php(paid)} income${reserve && saving != null ? " and reserve ${php(saving)}" : ""}.',
+          ),
+      ];
+    },
     (r, key) {
       require(account != null, 'Choose an account.');
+      require(!reserve || goal != null, 'Choose a savings goal.');
       return r.receiveAllowance(
         key,
         day,
         parseMoney(amount),
         account!,
         previewRate: rate,
+        goal: reserve ? goal : null,
       );
     },
     action: 'Confirm receipt',
@@ -377,23 +432,28 @@ void newGoal(BuildContext context) {
 void contribute(BuildContext context, Finance f, Goal goal, {String? receipt}) {
   int? account;
   String amount = '';
+  bool fresh = false;
   final choices = f.school.allocations.values.where((a) => a.unallocated > 0);
   final remaining = goal.target - f.school.inGoal(goal.id);
   schoolForm(
     context,
-    'Contribute to ${goal.title}',
+    'Add savings · ${goal.title}',
     (context, refresh) {
       final linked = f.school.allocations[receipt];
       return [
         Figure('Left to target', php(remaining)),
         DropdownButtonFormField<String>(
-          initialValue: receipt ?? '',
+          initialValue: fresh ? 'new' : receipt ?? '',
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Funding'),
           items: [
             const DropdownMenuItem(
               value: '',
               child: Text('Existing account funds'),
+            ),
+            const DropdownMenuItem(
+              value: 'new',
+              child: Text('Newly received funds'),
             ),
             for (final a in choices)
               DropdownMenuItem(
@@ -405,21 +465,46 @@ void contribute(BuildContext context, Finance f, Goal goal, {String? receipt}) {
               ),
           ],
           onChanged: (v) {
-            receipt = v == '' ? null : v;
+            fresh = v == 'new';
+            receipt = fresh || v == '' ? null : v;
+            account = null;
             refresh();
           },
         ),
         if (linked == null)
-          _accounts(f, account, (id) => account = id)
+          KeyedSubtree(
+            key: ValueKey(fresh),
+            child: _accounts(
+              f,
+              account,
+              (id) => account = id,
+              receiving: fresh,
+            ),
+          )
         else
           Figure(
             f.accounts[linked.receipt.account]!.name,
             php(f.free(linked.receipt.account)),
           ),
-        _amount(amount, (v) => amount = v),
-        const Text(
-          'This reserves money within the source account. Your owned balance stays the same.',
+        _amount(amount, (v) {
+          amount = v;
+          refresh();
+        }),
+        Text(
+          fresh
+              ? 'Only for money not already in LifeOS. Records income and reserves it immediately. Use Allowance for school receipts.'
+              : 'Reserves existing funds. Owned balance stays the same.',
         ),
+        if (previewMoney(amount) case final int value)
+          Panel([
+            Figure('Owned funds', fresh ? '+${php(value)}' : 'Unchanged'),
+            Figure('Goal after saving', php(f.school.inGoal(goal.id) + value)),
+            Figure(
+              'Goal progress',
+              '${((f.school.inGoal(goal.id) + value) * 100 / goal.target).toStringAsFixed(1)}%',
+            ),
+            if (value > remaining) const Text('Above remaining target.'),
+          ]),
       ];
     },
     (r, key) {
@@ -431,6 +516,7 @@ void contribute(BuildContext context, Finance f, Goal goal, {String? receipt}) {
         id!,
         parseMoney(amount),
         allowanceDay: receipt,
+        newFunds: fresh,
       );
     },
     action: 'Confirm contribution',
@@ -456,5 +542,24 @@ void releaseSavings(BuildContext context, Finance f, Movement m) {
     ],
     (r, key) => r.release(key, m.id, parseMoney(amount)),
     action: 'Confirm release',
+  );
+}
+
+void editExpected(BuildContext c, Finance f, DateTime date) {
+  var value = decimal(f.school.expected(date));
+  schoolForm(
+    c,
+    'Edit expected amount',
+    (_, _) => [
+      _amount(value, (v) => value = v, label: 'Expected amount today'),
+      const Text('Changes this date only. No income will be recorded.'),
+    ],
+    (r, key) => r.exception(
+      key,
+      date,
+      amount: parseMoney(value),
+      reason: 'Other',
+      note: 'Daily amount override',
+    ),
   );
 }

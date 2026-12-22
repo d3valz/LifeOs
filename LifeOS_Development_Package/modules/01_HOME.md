@@ -11,3 +11,7 @@ Recover individual unfinished tasks from yesterday or older history. New pending
 Place directly below Today’s Main Tasks, before the nearest event. Show the Monday–Sunday dates, independent completed/total and percentage, a separate Add Weekly Objective action, and weekly history. Collapsing the list keeps progress and these controls visible. Objectives can be edited, deleted, checked or unchecked. They never change the daily ring or day strip.
 
 Start a new week at local Monday midnight. Finalize past counts and retain original rows, including after downtime. Carry over only selected unfinished objectives. Optional repeats produce one pending occurrence per week. Prevent duplicate recovery and recurrence. Completion and undo update the shared ledger atomically at the actual tap time. See module 06.
+
+## v1.1 post-installation refinements · December 21, 2026
+
+Completion preserves ordering, title width and checkmark space. Keep the category strip and subtle success tint. Omit the completion snackbar. Swipe again or use Mark incomplete to reverse a completion. Home observes row revisions separately from progress. Weekly objectives use one rounded group with a centered date range, independent periwinkle progress ring and counter. Preserve recovery, recurrence and collapse. Show today's unconfirmed allowance on eligible dates when amounts are visible.

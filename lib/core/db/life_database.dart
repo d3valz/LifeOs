@@ -71,7 +71,7 @@ class LifeDatabase extends GeneratedDatabase {
   LifeDatabase(super.executor);
 
   Future<void> _upgrade(int from, int to) => transaction(() async {
-    if (to != 9 || from < 0 || from >= to) {
+    if (to != 11 || from < 0 || from >= to) {
       throw StateError('Unsupported LifeOS schema migration from $from to $to');
     }
     if (from < 2) await installV2(this);
@@ -98,19 +98,51 @@ extra TEXT NOT NULL DEFAULT '{}', file BLOB, mime TEXT, deleted INTEGER NOT NULL
         "CREATE UNIQUE INDEX unique_milestone ON vault_items(day,lower(trim(title))) WHERE kind='Milestone'",
       );
     }
+    if (from < 9) {
+      await customStatement(
+        'ALTER TABLE vault_items ADD COLUMN receipt INTEGER REFERENCES finance_entries(id)',
+      );
+      await customStatement(
+        """CREATE TABLE conversions(item INTEGER NOT NULL REFERENCES vault_items(id),label TEXT NOT NULL,task INTEGER REFERENCES tasks(id),objective INTEGER REFERENCES weekly_tasks(id),CHECK((task IS NULL)!=(objective IS NULL)),UNIQUE(item,label,task),UNIQUE(item,label,objective))""",
+      );
+      await customStatement(
+        'CREATE UNIQUE INDEX conversion_once ON conversions(item,label,(task IS NULL))',
+      );
+    }
+    if (from < 10) {
+      for (final table in ['tasks', 'weekly_tasks', 'events']) {
+        await customStatement(
+          "ALTER TABLE $table ADD COLUMN category TEXT CHECK(category IN ('Personal','Academic','House-work'))",
+        );
+      }
+      await customStatement(
+        "ALTER TABLE events ADD COLUMN accent INTEGER CHECK(accent BETWEEN 0 AND 5)",
+      );
+    }
     await customStatement(
-      'ALTER TABLE vault_items ADD COLUMN receipt INTEGER REFERENCES finance_entries(id)',
+      """ALTER TABLE activity_records ADD COLUMN finalized INTEGER NOT NULL DEFAULT 0 CHECK(finalized IN(0,1))""",
     );
     await customStatement(
-      """CREATE TABLE conversions(item INTEGER NOT NULL REFERENCES vault_items(id),label TEXT NOT NULL,task INTEGER REFERENCES tasks(id),objective INTEGER REFERENCES weekly_tasks(id),CHECK((task IS NULL)!=(objective IS NULL)),UNIQUE(item,label,task),UNIQUE(item,label,objective))""",
+      """ALTER TABLE activity_records ADD COLUMN removed_utc INTEGER""",
+    );
+    await customStatement("""CREATE TABLE spending_plans(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL CHECK(length(trim(title))>0),
+ price INTEGER NOT NULL CHECK(typeof(price)='integer' AND price BETWEEN 1 AND 9000000000000000),
+ description TEXT NOT NULL,due TEXT,preferred INTEGER REFERENCES accounts(id),
+ status TEXT NOT NULL CHECK(status IN ('Planned','Ordered','Cancelled','Paid')),
+ selected INTEGER NOT NULL DEFAULT 1 CHECK(selected IN (0,1)),revision INTEGER NOT NULL DEFAULT 0,
+ deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1)))""");
+    await customStatement(
+      """CREATE TABLE plan_payments(
+ entry INTEGER PRIMARY KEY REFERENCES finance_entries(id),plan INTEGER NOT NULL REFERENCES spending_plans(id),
+ prior TEXT NOT NULL CHECK(prior IN ('Planned','Ordered')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)))""",
     );
     await customStatement(
-      'CREATE UNIQUE INDEX conversion_once ON conversions(item,label,(task IS NULL))',
+      """CREATE UNIQUE INDEX one_payment ON plan_payments(plan) WHERE active=1""",
     );
   });
-
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 11;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
   @override

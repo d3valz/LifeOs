@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'dart:convert';
 
 import 'collections.dart';
@@ -18,15 +20,18 @@ import '../finance/shared.dart';
 const storage = MethodChannel('life_os/storage');
 typedef RowData = Map<String, dynamic>;
 final archiveProvider = FutureProvider((ref) async {
-  ref.watch(localTimeProvider);
-  ref.watch(financeProvider);
-  ref.watch(weekProvider);
-  return activities(ref.watch(databaseProvider));
+  ref.watch(taskRevision);
+  final ready = ref.watch(rolloverProvider.future);
+  ref.watch(financeProvider.select((state) => state.value));
+  ref.watch(weekProvider.select((state) => state.value));
+  final db = ref.watch(databaseProvider);
+  await ready;
+  return activities(db);
 });
 Future<List<RowData>> activities(LifeDatabase db) async =>
     (await db
             .customSelect(
-              "SELECT * FROM activity_records WHERE status='active' ORDER BY completed_utc DESC",
+              "SELECT * FROM activity_records WHERE status='active' AND removed_utc IS NULL ORDER BY completed_utc DESC",
             )
             .get())
         .map((r) => r.data)
@@ -35,6 +40,11 @@ DateTime original(RowData r) => DateTime.fromMicrosecondsSinceEpoch(
   r['completed_utc'],
   isUtc: true,
 ).add(Duration(minutes: r['offset_minutes']));
+String sourceLabel(RowData r) => switch (r['source_module']) {
+  'weekly' || 'tasks' => 'Home',
+  'savings' => 'Tracker',
+  _ => 'Vault',
+};
 bool achieved(RowData r) =>
     r['achieved_goal_id'] != null || r['source_module'] == 'Milestone';
 int streak(Iterable<String> dates) {
@@ -237,17 +247,150 @@ Widget attachment(RowData item) {
 }
 
 const shades = [
-  Color(0xff383331),
-  Color(0xff884728),
-  Color(0xffbf6029),
-  Color(0xffed782b),
-  Color(0xffffb352),
+  InkTone.raised,
+  Color(0xff365b57),
+  Color(0xff518b7d),
+  Color(0xff70b4a4),
+  Color(0xffa8e3cf),
 ];
 int intensity(int n) => n == 0
     ? 0
     : n >= 7
     ? 4
     : (n + 1) ~/ 2;
+String numberOf(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+String monthKey(DateTime date) => dayKey(date).substring(0, 7);
+List<List<int?>> monthGrid(DateTime date) {
+  final start = DateTime.utc(date.year, date.month).weekday - 1;
+  final end = DateTime.utc(date.year, date.month + 1, 0).day;
+  return List.generate(
+    7,
+    (r) => List.generate((start + end + 6) ~/ 7, (w) {
+      final n = w * 7 + r - start + 1;
+      return n < 1 || n > end ? null : n;
+    }),
+  );
+}
+
+class MonthMap extends StatelessWidget {
+  const MonthMap(this.date, this.now, this.counts, this.select, {super.key});
+  final DateTime date, now;
+  final Map<String, int> counts;
+  final ValueChanged<DateTime> select;
+  @override
+  Widget build(BuildContext context) {
+    final grid = monthGrid(date);
+    return LayoutBuilder(
+      builder: (context, b) {
+        final size = ((b.maxWidth - 46) / grid.first.length).clamp(0.0, 40.0);
+        Widget cell(int? n) {
+          if (n == null) {
+            return SizedBox.square(dimension: size);
+          }
+          final d = DateTime(date.year, date.month, n);
+          final key = dayKey(d);
+          final count = counts[key] ?? 0;
+          final future = key.compareTo(dayKey(now)) > 0;
+          final selected = n == date.day;
+          final level = intensity(count);
+          return SizedBox.square(
+            dimension: size,
+            child: Semantics(
+              button: true,
+              selected: selected,
+              enabled: !future,
+              label: '$key, $count activities',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: future ? null : () => select(d),
+                child: AnimatedContainer(
+                  duration: motion(context, 180),
+                  margin: const EdgeInsets.all(2),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    color: future ? InkTone.bg : shades[level],
+                    border: Border.all(
+                      color: selected
+                          ? InkTone.text
+                          : d.day == now.day && monthKey(d) == monthKey(now)
+                          ? InkTone.teal
+                          : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: ExcludeSemantics(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$n',
+                        style: TextStyle(
+                          color: future
+                              ? InkTone.muted
+                              : level > 1
+                              ? InkTone.bg
+                              : InkTone.text,
+                          fontWeight: selected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            for (int r = 0; r < 7; r++)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  SizedBox(
+                    width: 42,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        const [
+                          'Mon',
+                          'Tue',
+                          'Wed',
+                          'Thu',
+                          'Fri',
+                          'Sat',
+                          'Sun',
+                        ][r],
+                      ),
+                    ),
+                  ),
+                  for (final n in grid[r]) cell(n),
+                ],
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              children: [
+                for (int i = 0; i < 5; i++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.square_rounded, color: shades[i], size: 16),
+                      const SizedBox(width: 3),
+                      Text(const ['0', '1–2', '3–4', '5–6', '7+'][i]),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class ArchivePage extends ConsumerStatefulWidget {
   const ArchivePage({super.key});
@@ -258,9 +401,61 @@ class ArchivePage extends ConsumerStatefulWidget {
 class _ArchiveState extends ConsumerState<ArchivePage> {
   late DateTime selected = ref.read(clockProvider)();
   String filter = 'All';
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void choose(DateTime d, {bool top = false}) {
+    setState(() => selected = d);
+    if (top && scroll.hasClients) {
+      scroll.jumpTo(0);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(localTimeProvider);
+    final now = ref.watch(
+      localTimeProvider.select((d) => DateTime(d.year, d.month, d.day)),
+    );
+    ref.listen(localTimeProvider.select(monthKey), (a, b) {
+      if (a != b) {
+        choose(ref.read(clockProvider)(), top: true);
+      }
+    });
+    final labels = MaterialLocalizations.of(context);
+    final theme = Theme.of(context).textTheme;
+    final key = monthKey(selected);
+    final today = monthKey(now);
+    final day = dayKey(selected);
+    final collectionCounts = ref.watch(collectionCountsProvider).value;
+    void open(String kind) => Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute(builder: (_) => CollectionsPage(initial: kind)));
+    Future<void> pick() async {
+      final d = await showDatePicker(
+        context: context,
+        firstDate: DateTime(1),
+        lastDate: now,
+        initialDate: selected.isAfter(now) ? now : selected,
+      );
+      if (d != null && mounted) {
+        choose(d);
+      }
+    }
+
+    Widget panel(List<Widget> parts) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: parts,
+        ),
+      ),
+    );
     return SafeArea(
       child: ref
           .watch(archiveProvider)
@@ -271,79 +466,139 @@ class _ArchiveState extends ConsumerState<ArchivePage> {
               child: const Text('Retry archive'),
             ),
             data: (all) {
-              final year = selected.year;
-              final rows = all
-                  .where(
-                    (r) =>
-                        r['completion_date'].startsWith('$year-') &&
-                        (filter == 'All' ||
-                            (filter == 'Goals'
-                                ? achieved(r)
-                                : r['category'] == filter)),
-                  )
-                  .toList();
+              final months = <String, List<RowData>>{};
               final counts = <String, int>{};
-              for (final r in rows) {
-                counts.update(
-                  r['completion_date'],
-                  (v) => v + 1,
-                  ifAbsent: () => 1,
-                );
-              }
-              final january = DateTime.utc(year);
-              final start = january.subtract(
-                Duration(days: january.weekday - 1),
-              );
-              final weeks =
-                  (DateTime.utc(year + 1).difference(start).inDays + 6) ~/ 7;
-              final labels = MaterialLocalizations.of(context);
-              Widget cell(DateTime date) {
-                final day = dayKey(date);
-                final count = counts[day] ?? 0;
-                if (date.year != year || day.compareTo(dayKey(now)) > 0) {
-                  return const SizedBox.square(dimension: 48);
+              final annual = <RowData>[];
+              for (final r in all) {
+                if (filter != 'All' &&
+                    !(filter == 'Goals'
+                        ? achieved(r)
+                        : filter == 'Milestones'
+                        ? r['source_module'] == 'Milestone'
+                        : filter == r['category'])) {
+                  continue;
                 }
-                return Semantics(
-                  button: true,
-                  label: '$day, $count activities',
-                  child: GestureDetector(
-                    onTap: () => setState(
-                      () => selected = DateTime(year, date.month, date.day),
-                    ),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      margin: EdgeInsets.zero,
-                      decoration: BoxDecoration(
-                        color: shades[intensity(count)],
-                        border: Border.all(
-                          color: dayKey(selected) == day
-                              ? Colors.white
-                              : Colors.black,
-                          width: 2,
-                        ),
+                final date = r['completion_date'] as String;
+                (months[date.substring(0, 7)] ??= []).add(r);
+                if (date.startsWith(key)) {
+                  counts.update(date, (n) => n + 1, ifAbsent: () => 1);
+                }
+                if (date.startsWith(key.substring(0, 5))) {
+                  annual.add(r);
+                }
+              }
+              final rows = months[key] ?? <RowData>[];
+              final history =
+                  months.keys.where((m) => m.compareTo(today) < 0).toList()
+                    ..sort((a, b) => b.compareTo(a));
+              final daily =
+                  rows.where((r) => r['completion_date'] == day).toList()
+                    ..sort((a, b) => original(a).compareTo(original(b)));
+              final goals = all.where(achieved).toList();
+              Widget entry(RowData r, {bool milestone = false}) {
+                final provisional =
+                    ['tasks', 'weekly'].contains(r['source_module']) &&
+                    r['finalized'] == 0 &&
+                    r['completion_date'] == dayKey(now);
+                final win = achieved(r);
+                final color = win
+                    ? InkTone.peach
+                    : r['source_module'] == 'savings'
+                    ? InkTone.gold
+                    : InkTone.teal;
+                final time = original(r).toIso8601String().substring(11, 19);
+                return Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => detail(context, ref.read(databaseProvider), r),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          BadgeIcon(
+                            win
+                                ? Icons.flag_outlined
+                                : r['source_module'] == 'savings'
+                                ? Icons.savings_outlined
+                                : Icons.task_alt,
+                            color,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  r['title_snapshot'],
+                                  style: theme.titleMedium,
+                                ),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    Text(
+                                      "${r['category']} · ${sourceLabel(r)}",
+                                      style: TextStyle(color: color),
+                                    ),
+                                    Text(
+                                      milestone
+                                          ? r['completion_date']
+                                          : provisional
+                                          ? '$time · Provisional'
+                                          : time,
+                                      style: theme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove from Vault',
+                            icon: const Icon(
+                              Icons.remove_circle_outline,
+                              color: InkTone.coral,
+                            ),
+                            onPressed: () async {
+                              final yes = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('Remove from Vault?'),
+                                  content: Text(
+                                    "Remove “${r['title_snapshot']}” from the timeline, statistics and heatmap? This leaves the source record and account balances unchanged.",
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: const Text('Remove'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (yes != true || !mounted) {
+                                return;
+                              }
+                              await ActivityLedger(ref.read(databaseProvider))
+                                  .remove(
+                                    r['id'],
+                                    r['completed_utc'],
+                                    ref.read(clockProvider)(),
+                                  );
+                              if (mounted) {
+                                ref.invalidate(archiveProvider);
+                              }
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 );
               }
 
-              Widget entry(RowData r) => ListTile(
-                title: Text(r['title_snapshot']),
-                subtitle: Text(
-                  "${r['completion_date']} · ${original(r).toIso8601String().substring(11, 19)}\n${r['category']} · ${r['source_module']}${achieved(r) ? ' · Achieved' : ''}",
-                ),
-                onTap: () => detail(context, ref.read(databaseProvider), r),
-              );
-              final day = dayKey(selected);
-              final month = rows
-                  .where(
-                    (r) => r['completion_date'].startsWith(day.substring(0, 7)),
-                  )
-                  .toList();
-              final daily =
-                  rows.where((r) => r['completion_date'] == day).toList()
-                    ..sort((a, b) => original(b).compareTo(original(a)));
               String stats(List<RowData> list) {
                 final days = list
                     .map((r) => r['completion_date'] as String)
@@ -354,50 +609,85 @@ class _ArchiveState extends ConsumerState<ArchivePage> {
                 for (final r in list) {
                   times[original(r).hour ~/ 6]++;
                 }
-                return "${list.length} activities · ${days.length} active days · longest streak ${streak(days)} days\nDaily ${total('tasks')} · Weekly ${total('weekly')} · Savings contributions ${total('savings')} · Achievements ${list.where(achieved).length}\nConfirmations by six-hour period from midnight\n00h ${times[0]} · 06h ${times[1]} · 12h ${times[2]} · 18h ${times[3]}";
+                return "${numberOf(list.length, 'activity', 'activities')} · ${numberOf(days.length, 'active day', 'active days')} · longest streak ${streak(days)} days\nDaily ${total('tasks')} · Weekly ${total('weekly')} · Savings contributions ${total('savings')} · Achievements ${list.where(achieved).length}\nConfirmations by time of day\n00–06h  ${times[0]}     06–12h  ${times[1]}\n12–18h  ${times[2]}     18–24h  ${times[3]}";
               }
 
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    'Life Archive',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
+              final header = <Widget>[
+                const Brand(),
+                Text('Life Archive', style: theme.headlineMedium),
+                const SizedBox(height: 14),
+                Card(
+                  child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Previous year',
-                        onPressed: year > 1
-                            ? () =>
-                                  setState(() => selected = DateTime(year - 1))
-                            : null,
+                        tooltip: 'Previous month',
+                        onPressed: key == '0001-01'
+                            ? null
+                            : () => choose(
+                                DateTime(selected.year, selected.month - 1),
+                              ),
                         icon: const Icon(Icons.chevron_left),
                       ),
-                      Text('$year'),
+                      Expanded(
+                        child: TextButton(
+                          onPressed: pick,
+                          child: Text(
+                            labels.formatMonthYear(selected),
+                            textAlign: TextAlign.center,
+                            style: theme.titleMedium,
+                          ),
+                        ),
+                      ),
                       IconButton(
-                        tooltip: 'Next year',
-                        onPressed: year < now.year
-                            ? () =>
-                                  setState(() => selected = DateTime(year + 1))
-                            : null,
+                        tooltip: 'Next month',
+                        onPressed: key == today
+                            ? null
+                            : () => choose(
+                                DateTime(selected.year, selected.month + 1),
+                              ),
                         icon: const Icon(Icons.chevron_right),
                       ),
                     ],
                   ),
-                  FilledButton.tonal(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const CollectionsPage(),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (n, title, icon, color) in [
+                      (
+                        rows.length,
+                        rows.length == 1 ? 'activity' : 'activities',
+                        Icons.calendar_today_outlined,
+                        InkTone.peach,
                       ),
-                    ),
-                    child: const Text('Personal collections'),
-                  ),
-                  Text(stats(rows)),
-                  Wrap(
-                    spacing: 6,
+                      (
+                        counts.length,
+                        counts.length == 1 ? 'active day' : 'active days',
+                        Icons.bolt_outlined,
+                        InkTone.teal,
+                      ),
+                      (
+                        streak(counts.keys),
+                        'day streak',
+                        Icons.local_fire_department_outlined,
+                        InkTone.gold,
+                      ),
+                    ])
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: panel([
+                            Icon(icon, color: color),
+                            Text('$n', style: theme.titleLarge),
+                            Text(title, style: theme.bodySmall),
+                          ]),
+                        ),
+                      ),
+                  ],
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
                       for (final s in {
                         'All',
@@ -405,138 +695,164 @@ class _ArchiveState extends ConsumerState<ArchivePage> {
                         'Weekly goals',
                         'Savings',
                         'Goals',
+                        'Milestones',
                         for (final r in all) r['category'] as String,
                       })
-                        ChoiceChip(
-                          label: Text(s),
-                          selected: filter == s,
-                          onSelected: (_) => setState(() => filter = s),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(s),
+                            selected: filter == s,
+                            onSelected: (_) => setState(() => filter = s),
+                          ),
                         ),
                     ],
                   ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        Column(
-                          children: [
-                            for (final s in [
-                              '',
-                              'M',
-                              'Tu',
-                              'W',
-                              'Th',
-                              'F',
-                              'Sa',
-                              'Su',
-                            ])
-                              SizedBox(
-                                height: 48,
-                                width: 30,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(s),
-                                ),
-                              ),
-                          ],
+                ),
+                const SizedBox(height: 8),
+                panel([
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Monthly activity',
+                          style: theme.titleMedium,
                         ),
-                        for (int w = 0; w < weeks; w++)
-                          Column(
-                            children: [
-                              SizedBox(
-                                height: 48,
-                                width: 48,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    monthLabel(
-                                      start.add(Duration(days: 7 * w)),
-                                      year,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              for (int d = 0; d < 7; d++)
-                                cell(start.add(Duration(days: w * 7 + d))),
-                            ],
+                      ),
+                      IconButton(
+                        tooltip: 'Select date',
+                        onPressed: pick,
+                        icon: const Icon(Icons.calendar_month_outlined),
+                      ),
+                    ],
+                  ),
+                  MonthMap(selected, now, counts, choose),
+                ]),
+                Text(
+                  '${labels.formatMediumDate(selected)} · ${daily.length} ${daily.length == 1 ? 'activity' : 'activities'}',
+                  style: theme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+              ];
+              final foot = <Widget>[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Milestones', style: theme.titleLarge),
+                    ),
+                    Plus('Add milestone', () => addMilestone(context, ref)),
+                  ],
+                ),
+                if (goals.isEmpty) const Text('No milestones yet.'),
+                for (final goal in goals.take(2)) entry(goal, milestone: true),
+                if (goals.length > 2)
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: const Text('All milestones')),
+                          body: SafeArea(
+                            child: ListView.builder(
+                              itemCount: goals.length,
+                              itemBuilder: (_, i) =>
+                                  entry(goals[i], milestone: true),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: Text('All milestones (${goals.length})'),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Personal collections',
+                        style: theme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Search all collections',
+                      onPressed: () => open('All'),
+                      icon: const Icon(Icons.search),
+                    ),
+                  ],
+                ),
+                LayoutBuilder(
+                  builder: (c, b) {
+                    final width =
+                        b.maxWidth < MediaQuery.textScalerOf(c).scale(14) * 22
+                        ? b.maxWidth
+                        : (b.maxWidth - 8) / 2;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final k in [...kinds, 'Private'])
+                          SizedBox(
+                            width: width,
+                            child: CollectionCard(
+                              k,
+                              k == 'Private' ? null : () => open(k),
+                              collectionCounts == null
+                                  ? null
+                                  : collectionCounts[k] ?? 0,
+                            ),
                           ),
                       ],
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 10,
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: ExpansionTile(
+                    title: const Text('Monthly archive'),
                     children: [
-                      for (int i = 0; i < 5; i++)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.square, color: shades[i]),
-                            Text(['0', '1–2', '3–4', '5–6', '7+'][i]),
-                          ],
+                      if (history.isEmpty) const Text('No earlier activity.'),
+                      for (final m in history)
+                        ListTile(
+                          title: Text(
+                            labels.formatMonthYear(DateTime.parse('$m-01')),
+                          ),
+                          subtitle: Text(
+                            "${numberOf(months[m]!.length, 'activity', 'activities')} · ${numberOf(months[m]!.map((e) => e['completion_date']).toSet().length, 'active day', 'active days')}",
+                          ),
+                          onTap: () =>
+                              choose(DateTime.parse('$m-01'), top: true),
                         ),
                     ],
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        firstDate: DateTime(1),
-                        lastDate: now,
-                        initialDate: selected.isAfter(now) ? now : selected,
-                      );
-                      if (mounted && d != null) {
-                        setState(() => selected = d);
-                      }
-                    },
-                    child: const Text('Browse monthly calendar'),
-                  ),
-                  Text(
-                    '$day · ${daily.length} activities',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  ...daily.map(entry),
-                  ExpansionTile(
-                    title: Text(labels.formatMonthYear(selected)),
+                ),
+                Card(
+                  child: ExpansionTile(
+                    title: Text('Statistics · ${selected.year}'),
+                    childrenPadding: const EdgeInsets.all(12),
                     children: [
-                      Text(stats(month)),
-                      for (int i = 1; i <= 12; i++)
+                      Text(
+                        '${labels.formatMonthYear(selected)}\n${stats(rows)}\n\nFull year\n${stats(annual)}',
+                      ),
+                      for (int m = 1; m <= 12; m++)
                         Text(
-                          "${labels.formatMonthYear(DateTime(year, i))} · ${rows.where((r) => DateTime.parse(r['completion_date']).month == i).length}",
+                          "${labels.formatMonthYear(DateTime(selected.year, m))} · ${months[monthKey(DateTime(selected.year, m))]?.length ?? 0}",
                         ),
                     ],
                   ),
-                  FilledButton(
-                    onPressed: () => addMilestone(context, ref),
-                    child: const Text('Add milestone'),
-                  ),
-                  ExpansionTile(
-                    title: const Text('All milestones'),
-                    children: all.where(achieved).map(entry).toList(),
-                  ),
-                ],
+                ),
+              ];
+              return ListView.builder(
+                controller: scroll,
+                padding: const EdgeInsets.all(16),
+                itemCount: header.length + daily.length + foot.length,
+                itemBuilder: (_, i) => i < header.length
+                    ? header[i]
+                    : i < header.length + daily.length
+                    ? entry(daily[i - header.length])
+                    : foot[i - header.length - daily.length],
               );
             },
           ),
     );
   }
-}
-
-String monthLabel(DateTime start, int year) {
-  final end = start.add(const Duration(days: 6));
-  return end.year == year && end.day <= 7
-      ? const [
-          'Jan',
-          'Feb',
-          'Mar',
-          'Apr',
-          'May',
-          'Jun',
-          'Jul',
-          'Aug',
-          'Sep',
-          'Oct',
-          'Nov',
-          'Dec',
-        ][end.month - 1]
-      : '';
 }

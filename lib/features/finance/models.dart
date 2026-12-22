@@ -168,7 +168,7 @@ class Posting {
 class Finance {
   final Map<int, Account> accounts;
   final Map<int, Due> dues;
-  final List<Entry> entries;
+  final List<Entry> entries, recent;
   final Map<int, int> balances;
   final Set<int> reversed;
   final bool hidden;
@@ -187,6 +187,7 @@ class Finance {
     this.accounts,
     this.dues,
     this.entries,
+    this.recent,
     this.balances,
     this.reversed,
     this.hidden,
@@ -208,6 +209,9 @@ class Finance {
       for (final row in accountRows) row.read<int>('id'): Account(row),
     };
     final entries = ledger.map(Entry.new).toList();
+    // SQL returns posting IDs in order. Keep the five newest before replay
+    // sorts by effective date (which can be backdated).
+    final recent = entries.reversed.take(5).toList(growable: false);
     // Keep a replacement in its original slot when postings share a timestamp.
     final slots = <int, int>{};
     for (final e in entries) {
@@ -276,6 +280,7 @@ class Finance {
       accounts,
       dues,
       entries,
+      recent,
       balances,
       reversed,
       hidden,

@@ -45,11 +45,17 @@ void main() {
       await tap(find.text('Save task'));
       await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
-      await tap(find.byType(Checkbox));
+      await tester.ensureVisible(find.text('Read'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('Read'), const Offset(240, 0));
+      await tester.pumpAndSettle();
       await showHeader();
       expect(find.text('1 / 1'), findsOneWidget);
-      await tap(find.byType(Checkbox));
-      await tap(find.byTooltip('Edit Read'));
+      expect(find.byType(SnackBar), findsNothing);
+      await tap(find.text('Read'));
+      await tap(find.text('Mark incomplete'));
+      await tap(find.text('Read'));
+      await tap(find.text('Edit'));
       await tester.enterText(find.byType(TextFormField).first, 'Read book');
       await tap(find.text('Save task'));
       now = DateTime(2026, 12, 22);
@@ -69,7 +75,7 @@ void main() {
       await showHeader();
       expect(find.text('0 / 1'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.byTooltip('Edit Read book'),
+        find.byKey(const ValueKey('day-2')),
         100,
         scrollable: find
             .descendant(
@@ -78,6 +84,11 @@ void main() {
             )
             .first,
       );
+      await tester.drag(
+        find.byKey(const ValueKey('day-2')),
+        const Offset(-140, 0),
+      );
+      await tester.pumpAndSettle();
       await tap(find.byTooltip('Edit Read book'));
       await tap(find.text('Delete task'));
       await tap(find.text('Delete'));

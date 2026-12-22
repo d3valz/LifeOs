@@ -38,8 +38,8 @@ void main() {
     Future<void> create(String kind, String title, {String? toggle}) async {
       await tap(
         kind == 'weekly objective'
-            ? find.text('Add Weekly Objective')
-            : find.text('Add $kind'),
+            ? find.byTooltip('Add Weekly Objective')
+            : find.byTooltip('Add $kind'),
       );
       await tester.enterText(find.byType(TextFormField).first, title);
       if (toggle != null) await tap(find.text(toggle));
@@ -54,18 +54,20 @@ void main() {
       'This week only',
       toggle: 'Repeat every Monday',
     );
-    await tap(find.byType(Checkbox).last);
-    expect(find.textContaining('1/1 · 100%'), findsOneWidget);
+    await tester.drag(find.text('This week only'), const Offset(220, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('1 of 1 completed'), findsOneWidget);
     expect(find.text('0 / 1'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Weekly Objectives')).dy,
       greaterThan(tester.getTopLeft(find.text('Today task')).dy),
     );
-    await tap(find.text('This week’s objectives'));
+    await tap(find.text('Weekly Objectives'));
     expect(find.text('This week only'), findsNothing);
-    expect(find.text('Add Weekly Objective'), findsOneWidget);
-    expect(find.textContaining('1/1 · 100%'), findsOneWidget);
-    await tap(find.text('This week’s objectives'));
+    expect(find.byTooltip('Add Weekly Objective'), findsOneWidget);
+    expect(find.text('1 of 1 completed'), findsOneWidget);
+    await tap(find.text('Weekly Objectives'));
     await tap(find.text('Planner'));
     expect(find.text('Today task'), findsNothing);
     expect(find.text('This week only'), findsNothing);
@@ -123,7 +125,7 @@ void main() {
     now = DateTime(2028, 3, 6);
     await tester.pump(const Duration(minutes: 1));
     await tester.pumpAndSettle();
-    expect(find.textContaining('0/1'), findsOneWidget);
+    expect(find.textContaining('0 of 1 completed'), findsOneWidget);
     await tap(find.byTooltip('Weekly history and recovery'));
     expect(find.textContaining('100%'), findsOneWidget);
   });

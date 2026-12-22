@@ -55,6 +55,26 @@ Future<void> replaceData(
   }
   final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
   final names = await tables(db);
+  if (data['version'] == 9 && db.schemaVersion >= 10) {
+    for (final table in ['tasks', 'weekly_tasks', 'events']) {
+      for (final row in data[table] as List) {
+        row['category'] = null;
+        if (table == 'events') {
+          row['accent'] = null;
+        }
+      }
+    }
+    data['version'] = 10;
+  }
+  if (data['version'] == 10) {
+    for (final row in data['activity_records'] as List) {
+      row['finalized'] = 0;
+      row['removed_utc'] = null;
+    }
+    data['spending_plans'] = [];
+    data['plan_payments'] = [];
+    data['version'] = 11;
+  }
   if (data['version'] != db.schemaVersion || data.length != names.length + 1) {
     throw const FormatException();
   }
@@ -93,7 +113,9 @@ Future<void> replaceData(
           'ok') {
     throw const FormatException();
   }
-  final f = await FinanceRepository(db, DateTime.now).load();
+  final repo = FinanceRepository(db, DateTime.now);
+  final f = await repo.load();
+  await repo.validatePlans();
   if (f.accounts.isEmpty) {
     throw const FormatException();
   }
@@ -220,7 +242,7 @@ class _BackupState extends ConsumerState<BackupPage> {
           padding: const EdgeInsets.all(16),
           children: [
             const Text(
-              'Portable encrypted backup · Android 8+ · same database version only · 16 MiB encoded limit including attachments. Lost passphrases cannot be recovered. Keep a second copy.',
+              'Portable encrypted backup · Android 8+ · database versions 9–11 · 16 MiB encoded limit including attachments. Lost passphrases cannot be recovered. Keep a second copy.',
             ),
             for (final c in [password, repeat])
               TextField(

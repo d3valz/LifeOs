@@ -1,3 +1,5 @@
+import '../../app/theme.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,15 +23,23 @@ class EntryTile extends StatelessWidget {
     final color = e.net == 0 || reversed || f.hidden
         ? null
         : e.net > 0
-        ? const Color(0xffa9cba3)
-        : Theme.of(context).colorScheme.primary;
+        ? InkTone.sage
+        : InkTone.coral;
     final sign = f.hidden || e.net == 0
         ? ''
         : e.net > 0
         ? '+'
         : '−';
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      tileColor: InkTone.card,
+      leading: Icon(
+        e.net == 0
+            ? Icons.swap_horiz
+            : e.net > 0
+            ? Icons.south_west
+            : Icons.north_east,
+        color: e.net == 0 ? InkTone.blue : color,
+      ),
       onTap: () => openPage(context, Details(e.id)),
       title: Text(e.title),
       subtitle: Column(

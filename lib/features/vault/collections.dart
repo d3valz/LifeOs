@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'dart:convert';
 import 'dart:async';
 
@@ -15,7 +17,19 @@ import '../planner/state.dart';
 import 'archive.dart';
 
 const kinds = ['Note', 'Journal', 'Document', 'Idea', 'Bookmark'];
-final itemsProvider = FutureProvider(
+final collectionCountsProvider = FutureProvider.autoDispose((ref) async {
+  final rows = await ref
+      .watch(databaseProvider)
+      .customSelect(
+        "SELECT kind, COUNT(*) AS total FROM vault_items WHERE deleted=0 AND kind!='Milestone' GROUP BY kind",
+      )
+      .get();
+  return {
+    for (final row in rows) row.read<String>('kind'): row.read<int>('total'),
+  };
+});
+
+final itemsProvider = FutureProvider.autoDispose(
   (ref) async =>
       (await ref
               .watch(databaseProvider)
@@ -165,13 +179,15 @@ Future<void> convertItem(
 });
 
 class CollectionsPage extends ConsumerStatefulWidget {
-  const CollectionsPage({super.key});
+  final String initial;
+  const CollectionsPage({super.key, this.initial = 'All'});
   @override
   ConsumerState<CollectionsPage> createState() => _CollectionsState();
 }
 
 class _CollectionsState extends ConsumerState<CollectionsPage> {
-  String kind = 'All', query = '';
+  late String kind = widget.initial;
+  String query = '';
   String? day;
   Future<void> edit(String k, [RowData? row]) async {
     final item = row == null
@@ -195,101 +211,119 @@ class _CollectionsState extends ConsumerState<CollectionsPage> {
   @override
   Widget build(BuildContext context) {
     final items = ref.watch(itemsProvider);
+    final matching =
+        items.value
+            ?.where((row) {
+              final inGroup = kind == 'Trash'
+                  ? row['deleted'] == 1
+                  : row['deleted'] == 0 &&
+                        (kind == 'All' || row['kind'] == kind);
+              return inGroup &&
+                  (day == null || day == row['day']) &&
+                  (query.isEmpty ||
+                      row.values.join(' ').toLowerCase().contains(query));
+            })
+            .toList(growable: false) ??
+        const <RowData>[];
+    final header = <Widget>[
+      const Text('Local collections are not encrypted. Do not store secrets.'),
+      TextField(
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          labelText: 'Search collections',
+        ),
+        onChanged: (s) => setState(() => query = s.toLowerCase()),
+      ),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final k in ['All', ...kinds, 'Trash'])
+            ChoiceChip(
+              label: Text(k),
+              selected: kind == k,
+              onSelected: (_) => setState(() {
+                kind = k;
+                day = null;
+              }),
+            ),
+        ],
+      ),
+      if (kind == 'Journal')
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: ref.read(clockProvider)(),
+                  firstDate: DateTime(1),
+                  lastDate: DateTime(9999),
+                );
+                if (d != null && mounted) {
+                  setState(() => day = dayKey(d));
+                }
+              },
+              child: Text(day ?? 'Browse calendar'),
+            ),
+            if (day != null)
+              TextButton(
+                onPressed: () => setState(() => day = null),
+                child: const Text('All dates'),
+              ),
+          ],
+        ),
+      if (kinds.contains(kind))
+        FilledButton(onPressed: () => edit(kind), child: Text('New $kind')),
+      if (items.hasError)
+        TextButton(
+          onPressed: () => ref.invalidate(itemsProvider),
+          child: const Text('Retry'),
+        ),
+      if (items.hasValue && matching.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: Text('No items here yet.')),
+        ),
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Collections')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            const Text(
-              'Local collections are not encrypted. Do not store secrets.',
-            ),
-            TextField(
-              decoration: const InputDecoration(
-                labelText: 'Search collections',
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: header.length + matching.length,
+          itemBuilder: (context, index) {
+            if (index < header.length) return header[index];
+            final row = matching[index - header.length];
+            final style = collectionStyle(row['kind']);
+            return ListTile(
+              tileColor: Color.alphaBlend(
+                style.$2.withValues(alpha: .08),
+                InkTone.card,
               ),
-              onChanged: (s) => setState(() => query = s.toLowerCase()),
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final k in ['All', ...kinds, 'Trash'])
-                  ChoiceChip(
-                    label: Text(k),
-                    selected: kind == k,
-                    onSelected: (_) => setState(() {
-                      kind = k;
-                      day = null;
-                    }),
-                  ),
-              ],
-            ),
-            if (kind == 'Journal')
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: ref.read(clockProvider)(),
-                        firstDate: DateTime(1),
-                        lastDate: DateTime(9999),
-                      );
-                      if (d != null && mounted) {
-                        setState(() => day = dayKey(d));
-                      }
-                    },
-                    child: Text(day ?? 'Browse calendar'),
-                  ),
-                  if (day != null)
-                    TextButton(
-                      onPressed: () => setState(() => day = null),
-                      child: const Text('All dates'),
-                    ),
-                ],
+              leading: BadgeIcon(style.$1, style.$2),
+              title: Text("${row['pinned'] == 1 ? '★ ' : ''}${row['title']}"),
+              subtitle: Text(
+                "${row['kind']} · ${row['day']} · ${row['folder']} ${row['tags']}",
               ),
-            if (kinds.contains(kind))
-              FilledButton(
-                onPressed: () => edit(kind),
-                child: Text('New $kind'),
-              ),
-            if (items.hasError)
-              TextButton(
-                onPressed: () => ref.invalidate(itemsProvider),
-                child: const Text('Retry'),
-              ),
-            for (final row in items.value ?? <RowData>[])
-              if ((kind == 'Trash'
-                      ? row['deleted'] == 1
-                      : row['deleted'] == 0 &&
-                            (kind == 'All' || row['kind'] == kind)) &&
-                  (day == null || day == row['day']) &&
-                  row.values.join(' ').toLowerCase().contains(query))
-                ListTile(
-                  title: Text(
-                    "${row['pinned'] == 1 ? '★ ' : ''}${row['title']}",
-                  ),
-                  subtitle: Text(
-                    "${row['kind']} · ${row['day']} · ${row['folder']} ${row['tags']}",
-                  ),
-                  onTap: kind == 'Trash' ? null : () => edit(row['kind'], row),
-                  trailing: IconButton(
-                    tooltip: kind == 'Trash' ? 'Restore' : 'Move to trash',
-                    icon: Icon(
-                      kind == 'Trash' ? Icons.restore : Icons.delete_outline,
-                    ),
-                    onPressed: () async {
-                      await ref.read(databaseProvider).customStatement(
-                        'UPDATE vault_items SET deleted=1-deleted WHERE id=?',
-                        [row['id']],
-                      );
-                      if (mounted) {
-                        ref.invalidate(itemsProvider);
-                      }
-                    },
-                  ),
+              onTap: kind == 'Trash' ? null : () => edit(row['kind'], row),
+              trailing: IconButton(
+                tooltip: kind == 'Trash' ? 'Restore' : 'Move to trash',
+                icon: Icon(
+                  kind == 'Trash' ? Icons.restore : Icons.delete_outline,
                 ),
-          ],
+                onPressed: () async {
+                  await ref.read(databaseProvider).customStatement(
+                    'UPDATE vault_items SET deleted=1-deleted WHERE id=?',
+                    [row['id']],
+                  );
+                  if (mounted) {
+                    ref.invalidate(itemsProvider);
+                    ref.invalidate(collectionCountsProvider);
+                  }
+                },
+              ),
+            );
+          },
         ),
       ),
     );
@@ -355,6 +389,7 @@ class _ItemState extends ConsumerState<ItemEditor> {
         return;
       }
       ref.invalidate(itemsProvider);
+      ref.invalidate(collectionCountsProvider);
       ref.invalidate(archiveProvider);
       status = 'Saved';
       if (close) {
@@ -406,7 +441,7 @@ class _ItemState extends ConsumerState<ItemEditor> {
       if (!mounted) {
         return;
       }
-      ref.invalidate(localTimeProvider);
+      ref.invalidate(taskRevision);
       ref.invalidate(scheduleProvider);
       ref.invalidate(weekProvider);
       status = 'Added to Home';
@@ -422,7 +457,13 @@ class _ItemState extends ConsumerState<ItemEditor> {
   Widget build(BuildContext context) {
     final checks = extra.putIfAbsent('checks', () => []) as List;
     return Scaffold(
-      appBar: AppBar(title: Text(k)),
+      appBar: AppBar(
+        title: Text(k),
+        actions: [
+          BadgeIcon(collectionStyle(k).$1, collectionStyle(k).$2),
+          const SizedBox(width: 16),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -611,6 +652,70 @@ class _ItemState extends ConsumerState<ItemEditor> {
                 ],
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+(IconData, Color) collectionStyle(String k) => switch (k) {
+  'Note' => (Icons.description_outlined, InkTone.teal),
+  'Journal' => (Icons.menu_book_outlined, InkTone.lavender),
+  'Document' => (Icons.folder_outlined, InkTone.blue),
+  'Idea' => (Icons.lightbulb_outline, InkTone.gold),
+  'Bookmark' => (Icons.bookmark_border, InkTone.peach),
+  _ => (Icons.lock_outline, InkTone.sage),
+};
+
+class CollectionCard extends StatelessWidget {
+  const CollectionCard(this.kind, this.open, this.count, {super.key});
+  final String kind;
+  final VoidCallback? open;
+  final int? count;
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = collectionStyle(kind);
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      shape: shape.copyWith(
+        side: BorderSide(color: color.withValues(alpha: .35)),
+      ),
+      color: Color.alphaBlend(color.withValues(alpha: .12), InkTone.card),
+      child: InkWell(
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      {
+                            'Note': 'Notes',
+                            'Document': 'Documents',
+                            'Idea': 'Ideas',
+                            'Bookmark': 'Bookmarks',
+                          }[kind] ??
+                          kind,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      open == null
+                          ? 'Unavailable'
+                          : count == null
+                          ? '—'
+                          : '$count items',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

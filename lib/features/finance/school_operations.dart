@@ -40,6 +40,13 @@ extension SchoolOperations on FinanceRepository {
     );
   });
 
+  Future<void> split(String key, int rate) => _write(key, (f, now) async {
+    require(rate >= 0 && rate <= 100, 'Choose a percentage.');
+    await db.customStatement(
+      "INSERT OR REPLACE INTO preferences(key,value) VALUES('saving_percent',?)",
+      [rate.toString()],
+    );
+  });
   Future<void> exception(
     String key,
     DateTime date, {
@@ -89,6 +96,7 @@ extension SchoolOperations on FinanceRepository {
     int amount,
     int account, {
     int? previewRate,
+    int? goal,
   }) => _write(key, (f, now) async {
     final day = schoolDay(date);
     final rate = f.school.rate;
@@ -114,6 +122,17 @@ extension SchoolOperations on FinanceRepository {
       now,
     );
     await _link(key, day, expected, amount, rate);
+    if (goal != null) {
+      await _reserve(
+        key,
+        goal,
+        account,
+        savingShare(amount, rate),
+        day,
+        await _read(),
+        now,
+      );
+    }
   });
 
   Future<void> spendAllowance(
@@ -170,7 +189,36 @@ extension SchoolOperations on FinanceRepository {
     int account,
     int amount, {
     String? allowanceDay,
+    bool newFunds = false,
   }) => _write(key, (f, now) async {
+    if (newFunds) {
+      require(allowanceDay == null, 'A recorded allowance is already income.');
+      await _post(
+        key,
+        Posting(Kind.income, amount, 'New funds for savings', credit: account),
+        f,
+        now,
+      );
+    }
+    await _reserve(
+      key,
+      goal,
+      account,
+      amount,
+      allowanceDay,
+      newFunds ? await _read() : f,
+      now,
+    );
+  });
+  Future<void> _reserve(
+    String key,
+    int goal,
+    int account,
+    int amount,
+    String? allowanceDay,
+    Finance f,
+    DateTime now,
+  ) async {
     _active(f, account);
     final g = f.school.goals[goal];
     if (g == null) throw const FinanceError('Choose a goal.');
@@ -211,7 +259,7 @@ extension SchoolOperations on FinanceRepository {
         [goal, now.microsecondsSinceEpoch, goal],
       );
     }
-  });
+  }
 
   Future<void> release(
     String key,

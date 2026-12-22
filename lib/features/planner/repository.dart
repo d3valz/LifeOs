@@ -17,12 +17,16 @@ class Event {
   final String title, description, day;
   final int? minute;
   final bool pinned;
+  final String? category;
+  final int? accent;
   Event(QueryRow r)
     : id = r.read('id'),
       title = r.read('title'),
       description = r.read('description'),
+      category = r.readNullable('category'),
       day = r.read('day'),
       minute = r.readNullable('minute'),
+      accent = r.readNullable('accent'),
       pinned = r.read<int>('pinned') == 1;
 }
 
@@ -30,11 +34,13 @@ class Objective {
   final int id, revision;
   final String title, description, week;
   final bool done, repeating, recovered;
+  final String? category;
   Objective(QueryRow r)
     : id = r.read('id'),
       revision = r.read('revision'),
       title = r.read('title'),
       description = r.read('description'),
+      category = r.readNullable('category'),
       week = r.read('week'),
       done = r.data['completed_utc'] != null,
       repeating = r.read<int>('repeat') == 1,
@@ -91,6 +97,8 @@ class PlannerRepository {
     required DateTime day,
     int? minute,
     required bool pinned,
+    int? accent,
+    String? category,
   }) {
     final fields = [
       title.trim(),
@@ -98,15 +106,17 @@ class PlannerRepository {
       dayKey(day),
       minute,
       pinned ? 1 : 0,
+      accent,
+      category,
     ];
     if (original == null) {
       return db.customStatement(
-        'INSERT INTO events(title,description,day,minute,pinned) VALUES(?,?,?,?,?)',
+        'INSERT INTO events(title,description,day,minute,pinned,accent,category) VALUES(?,?,?,?,?,?,?)',
         fields,
       );
     }
     return db.customStatement(
-      'UPDATE events SET title=?,description=?,day=?,minute=?,pinned=? WHERE id=?',
+      'UPDATE events SET title=?,description=?,day=?,minute=?,pinned=?,accent=?,category=? WHERE id=?',
       [...fields, original.id],
     );
   }
@@ -123,14 +133,14 @@ class PlannerRepository {
   Future<void> _roll(String week, int stamp) async {
     await db.customStatement(
       """
- WITH RECURSIVE due(start,series,title,description) AS (
- SELECT date(w.week,'+7 days'),coalesce(w.series_id,w.id),w.title,w.description
+ WITH RECURSIVE due(start,series,title,description,category) AS (
+ SELECT date(w.week,'+7 days'),coalesce(w.series_id,w.id),w.title,w.description,w.category
  FROM weekly_tasks w WHERE w.repeat=1 AND w.deleted_utc IS NULL AND w.week<?
  AND NOT EXISTS(SELECT 1 FROM weekly_tasks n WHERE n.series_id=coalesce(w.series_id,w.id) AND n.week>w.week)
- UNION ALL SELECT date(start,'+7 days'),series,title,description FROM due WHERE start<?
+ UNION ALL SELECT date(start,'+7 days'),series,title,description,category FROM due WHERE start<?
  )
- INSERT INTO weekly_tasks(week,series_id,title,description,repeat,created_utc)
- SELECT start,series,title,description,1,? FROM due WHERE start<=?
+ INSERT INTO weekly_tasks(week,series_id,title,description,category,repeat,created_utc)
+ SELECT start,series,title,description,category,1,? FROM due WHERE start<=?
  ON CONFLICT(week,series_id) DO NOTHING
  """,
       [week, week, stamp, week],
@@ -198,16 +208,22 @@ class PlannerRepository {
     required String title,
     required String description,
     required bool repeating,
+    String? category,
   }) => _write((week, stamp, _) async {
-    final fields = [title.trim(), description.trim(), repeating ? 1 : 0];
+    final fields = [
+      title.trim(),
+      description.trim(),
+      category,
+      repeating ? 1 : 0,
+    ];
     if (original == null) {
       await db.customStatement(
-        'INSERT INTO weekly_tasks(title,description,repeat,week,created_utc) VALUES(?,?,?,?,?)',
+        'INSERT INTO weekly_tasks(title,description,category,repeat,week,created_utc) VALUES(?,?,?,?,?,?)',
         [...fields, week, stamp],
       );
     } else {
       await db.customStatement(
-        """UPDATE weekly_tasks SET title=?,description=?,repeat=?,revision=revision+1
+        """UPDATE weekly_tasks SET title=?,description=?,category=?,repeat=?,revision=revision+1
  WHERE id=? AND revision=? AND week=? AND deleted_utc IS NULL""",
         [...fields, original.id, original.revision, week],
       );
@@ -223,19 +239,20 @@ class PlannerRepository {
     }
   }
 
-  Future<void> deleteWeekly(Objective o) => _write((week, stamp, _) async {
+  Future<void> deleteWeekly(Objective o) => _write((week, stamp, now) async {
     await db.customStatement(
       'UPDATE weekly_tasks SET deleted_utc=? WHERE id=? AND revision=? AND week=? AND deleted_utc IS NULL',
       [stamp, o.id, o.revision, week],
     );
     await _check();
+    await ActivityLedger(db).revokeToday('weekly', o.id, now);
   });
 
   Future<void> recover(Objective o) => _write((week, stamp, _) async {
     await db.customStatement(
       """
- INSERT INTO weekly_tasks(week,title,description,repeat,created_utc,source_id,series_id)
- SELECT ?,title,description,0,?,id,coalesce(series_id,id) FROM weekly_tasks
+ INSERT INTO weekly_tasks(week,title,description,category,repeat,created_utc,source_id,series_id)
+ SELECT ?,title,description,category,0,?,id,coalesce(series_id,id) FROM weekly_tasks
  WHERE id=? AND week<? AND completed_utc IS NULL AND deleted_utc IS NULL
  ON CONFLICT DO NOTHING
  """,
@@ -276,7 +293,7 @@ class PlannerRepository {
             confirmed: now,
           );
         } else {
-          await ledger.revoke('weekly', o.id.toString(), week, now);
+          await ledger.revokeToday('weekly', o.id, now);
         }
       });
 }

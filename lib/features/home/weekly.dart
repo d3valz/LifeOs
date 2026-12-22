@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart';
+import '../../app/swipe.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,95 +12,150 @@ String _weekRange(BuildContext context, String week) {
   final first = DateTime.parse(week);
   final dates = MaterialLocalizations.of(context);
   final last = shift(first, 6);
-  final year = first.year == last.year ? '' : ', ${first.year}';
-  return '${dates.formatMediumDate(first)}$year – ${dates.formatMediumDate(last)}, ${last.year}';
+  if (first.month == last.month) {
+    return '${dates.formatMonthYear(first).split(" ").first} ${first.day}–${last.day}, ${last.year}';
+  }
+  return '${dates.formatMediumDate(first)} – ${dates.formatMediumDate(last)}';
 }
 
 class WeeklySection extends StatelessWidget {
-  const WeeklySection({super.key});
+  const WeeklySection({
+    required this.expanded,
+    required this.onExpand,
+    super.key,
+  });
+  final bool expanded;
+  final ValueChanged<bool> onExpand;
   @override
   Widget build(BuildContext context) => PlannerData(weekProvider, (view) {
     final counts = Counts(
       view.current.where((o) => o.done).length,
       view.current.length,
     );
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 16),
-        Text(
-          'Weekly Objectives',
-          style: Theme.of(context).textTheme.titleLarge,
+    final last = !expanded || view.current.isEmpty;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: InkTone.card,
+        border: Border.all(color: InkTone.border),
+        borderRadius: BorderRadius.vertical(
+          top: const Radius.circular(18),
+          bottom: Radius.circular(last ? 18 : 0),
         ),
-        Text(
-          _weekRange(context, view.week),
-          style: TextStyle(color: colors.onSurfaceVariant),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: LinearProgressIndicator(
-                value: counts.total == 0 ? 0 : counts.done / counts.total,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(8),
-                backgroundColor: colors.outlineVariant,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text('${counts.done}/${counts.total} · ${counts.percent}%'),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextButton.icon(
-                onPressed: () => editWeekly(context),
-                icon: const Icon(Icons.add),
-                label: const Text('Add Weekly Objective'),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Weekly history and recovery',
-              icon: const Icon(Icons.history),
-              onPressed: () => Navigator.of(
-                context,
-                rootNavigator: true,
-              ).push(MaterialPageRoute<void>(builder: (_) => const _History())),
-            ),
-          ],
-        ),
-        ExpansionTile(
-          key: const PageStorageKey('weekly-objectives'),
-          initiallyExpanded: true,
-          tilePadding: EdgeInsets.zero,
-          title: const Text('This week’s objectives'),
-          children: [
-            if (view.current.isEmpty)
-              const Text('No weekly objectives assigned.'),
-            for (final o in view.current) _WeeklyTile(o),
-            if (view.past.any((o) => !o.done && !o.recovered))
-              TextButton.icon(
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Weekly history and recovery',
+                icon: const Icon(Icons.history, color: InkTone.blue),
                 onPressed: () =>
                     Navigator.of(context, rootNavigator: true).push(
                       MaterialPageRoute<void>(builder: (_) => const _History()),
                     ),
-                icon: const Icon(Icons.restore),
-                label: const Text('Recover unfinished weekly objectives'),
               ),
-          ],
-        ),
-      ],
+              Expanded(
+                child: InkWell(
+                  onTap: () => onExpand(!expanded),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Weekly Objectives',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      Text(
+                        _weekRange(context, view.week),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Plus('Add Weekly Objective', () => editWeekly(context)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox.square(
+            dimension: 82,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                TweenAnimationBuilder<double>(
+                  duration: motion(context, 250),
+                  tween: Tween(
+                    begin: 0,
+                    end: counts.total == 0 ? 0.0 : counts.done / counts.total,
+                  ),
+                  builder: (_, v, _) => CircularProgressIndicator(
+                    value: v,
+                    color: InkTone.blue,
+                    strokeCap: StrokeCap.round,
+                    strokeWidth: 7,
+                  ),
+                ),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${counts.percent}%',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => onExpand(!expanded),
+            icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              '${counts.done} of ${counts.total} completed',
+              style: const TextStyle(color: InkTone.text),
+            ),
+          ),
+          if (expanded && view.current.isEmpty)
+            const Text('No weekly objectives assigned.'),
+        ],
+      ),
     );
   });
 }
 
-class _WeeklyTile extends ConsumerWidget {
-  const _WeeklyTile(this.task, {this.past = false});
+class WeeklyRecovery extends StatelessWidget {
+  const WeeklyRecovery({super.key});
+  @override
+  Widget build(BuildContext c) => PlannerData(
+    weekProvider,
+    (v) => v.past.any((o) => !o.done && !o.recovered)
+        ? TextButton.icon(
+            onPressed: () => Navigator.of(
+              c,
+              rootNavigator: true,
+            ).push(MaterialPageRoute<void>(builder: (_) => const _History())),
+            icon: const Icon(Icons.restore),
+            label: const Text('Recover unfinished weekly objectives'),
+          )
+        : const SizedBox.shrink(),
+  );
+}
+
+class WeeklyTile extends ConsumerWidget {
+  const WeeklyTile(
+    this.task, {
+    super.key,
+    this.past = false,
+    this.last = false,
+  });
   final Objective task;
-  final bool past;
+  final bool past, last;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final info = [
@@ -112,47 +168,47 @@ class _WeeklyTile extends ConsumerWidget {
             ? 'Already carried into this week'
             : 'Unfinished',
     ];
-    return Card(
-      color: task.done
-          ? const Color(0xff302116)
-          : Theme.of(context).colorScheme.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            onTap: past ? null : () => editWeekly(context, task),
-            leading: past
-                ? null
-                : Checkbox(
-                    value: task.done,
-                    semanticLabel: task.done
-                        ? 'Undo ${task.title}'
-                        : 'Complete ${task.title}',
-                    onChanged: (value) async {
-                      final ok = await mutate(
-                        ref,
-                        (repo) => repo.complete(task, value!),
-                        weekly: true,
-                      );
-                      if (ok && value == true) HapticFeedback.lightImpact();
-                    },
-                  ),
-            title: Text(
-              task.title,
-              style: TextStyle(
-                decoration: task.done ? TextDecoration.lineThrough : null,
-              ),
-            ),
-            subtitle: info.isEmpty ? null : Text(info.join('\n')),
-            trailing: past ? null : const Icon(Icons.edit_outlined),
+    final face = TaskFace(task.title, task.done, task.category, info);
+    if (past) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              face,
+              if (!task.done && !task.recovered)
+                TextButton(
+                  onPressed: () =>
+                      mutate(ref, (r) => r.recover(task), weekly: true),
+                  child: const Text('Recover this week'),
+                ),
+            ],
           ),
-          if (past && !task.done && !task.recovered)
-            TextButton(
-              onPressed: () =>
-                  mutate(ref, (repo) => repo.recover(task), weekly: true),
-              child: const Text('Recover this week'),
-            ),
-        ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: InkTone.card,
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(last ? 18 : 0),
+        ),
+      ),
+      child: SwipeCard(
+        tint: task.done
+            ? Color.alphaBlend(
+                InkTone.sage.withValues(alpha: .06),
+                InkTone.card,
+              )
+            : InkTone.card,
+        key: ValueKey('week-${task.id}'),
+        title: task.title,
+        done: task.done,
+        edit: () => editWeekly(context, task),
+        remove: () => mutate(ref, (r) => r.deleteWeekly(task), weekly: true),
+        toggle: (v) => mutate(ref, (r) => r.complete(task, v), weekly: true),
+        child: face,
       ),
     );
   }
@@ -184,7 +240,7 @@ class _History extends StatelessWidget {
               ),
               children: [
                 for (final task in view.past.where((o) => o.week == week))
-                  _WeeklyTile(task, past: true),
+                  WeeklyTile(task, past: true),
               ],
             );
           },

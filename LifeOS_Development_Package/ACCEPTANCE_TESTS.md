@@ -25,3 +25,7 @@ Run unit tests for domain, database integration in temporary DB, widget tests fo
 - Notification denial doesn't block app; cancel/reschedule correct. App locks on background/timeout, protected item/search/attachment unavailable when locked, no plaintext cache/log/backup. Wrong passphrase or corrupted backup rejected with original data untouched; round-trip includes attachments, finance/receivables and activity timestamps; schema upgrade preserves.
 ## Device / release
 - Airplane mode all core flows, process killed mid-write, reopen after date rollover, Wi-Fi reconnect, storage limits, accessibility and 48dp controls. Confirm flutter analyze/test/build results, install APK on actual HONOR X7c, test upgrade without data loss. Document anything not run.
+
+## v1.1 post-installation refinements · December 21, 2026
+
+Verify stable card geometry at 100%, cancellation, completion without a snackbar, reversal by menu or right swipe, deletion and rollover on daily and weekly records. Check original timestamps and individual Vault removal. Verify schema 10 upgrade and reopening, forecast selection, insufficient unreserved balance, one payment per plan, correction and reversal. Test both savings funding modes, delayed school receipts, duplicate rejection, skip, split changes and atomic receipt with optional goal funding. Ensure no projection creates income or a purchase achievement.

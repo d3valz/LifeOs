@@ -11,7 +11,7 @@ import 'package:life_os/features/finance/repository.dart';
 import 'package:life_os/features/vault/archive.dart';
 
 void main() {
-  for (final version in [6, 7, 8]) {
+  for (final version in [6, 7, 8, 9]) {
     test(
       'Upgrade v$version and transfer funded goal to isolated install',
       () async {

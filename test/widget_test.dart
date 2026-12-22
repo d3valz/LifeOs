@@ -55,11 +55,11 @@ void main() {
               )
               .first;
           await tester.scrollUntilVisible(
-            find.text('Today'),
+            find.text('Daily progress'),
             100,
             scrollable: scroll,
           );
-          expect(find.text('Today'), findsOneWidget);
+          expect(find.text('Daily progress'), findsOneWidget);
           await tester.scrollUntilVisible(
             find.byTooltip('Settings'),
             -100,

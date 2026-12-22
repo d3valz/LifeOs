@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,8 +14,11 @@ class AccountTile extends StatelessWidget {
   final Account account;
   @override
   Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(accountIcons[account.icon]),
+    tileColor: InkTone.card,
+    leading: BadgeIcon(
+      accountIcons[account.icon],
+      InkTone.accents[account.id % InkTone.accents.length],
+    ),
     title: Text(account.name),
     subtitle: Text(
       account.archived ? 'Archived' : f.money(f.balances[account.id]!),

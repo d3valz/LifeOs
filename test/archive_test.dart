@@ -6,8 +6,10 @@ import 'package:life_os/features/vault/archive.dart';
 void main() {
   test('Leap weeks, intensity and original offset', () {
     expect(streak(['2024-02-28', '2024-02-29', '2024-03-01', '2024-03-01']), 3);
-    expect(monthLabel(DateTime.utc(2023, 12, 25), 2024), '');
-    expect(monthLabel(DateTime.utc(2024), 2024), 'Jan');
+    expect(monthGrid(DateTime(2024, 2))[3].last, 29);
+    expect(monthGrid(DateTime(2021, 2)).first.length, 4);
+    expect(monthGrid(DateTime(2026, 3)).first.length, 6);
+    expect(monthGrid(DateTime(2026, 12))[0][3], 21);
     expect(List.generate(9, intensity), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
     expect(
       original({

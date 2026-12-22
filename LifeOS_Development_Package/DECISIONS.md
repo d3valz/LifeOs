@@ -57,3 +57,10 @@ Verified with dart format lib test, flutter --no-version-check analyze --no-pub 
 
 ## Phase 8 follow-up — screenshot protection
 User approved optional screenshot protection, off by default including upgrades. MainActivity.kt protects startup until life_database.dart reads the Drift preferences table. Settings/preferences.dart applies changes immediately and rolls back failed updates. No migration. test/screen_protection_test.dart covers initial value, restart, failure and disabling. dart format lib test completed, flutter --no-version-check analyze --no-pub clean, flutter --no-version-check test --no-pub 49 passed, flutter --no-version-check build apk --debug --no-pub succeeded. ADB install -r and launch succeeded on HONOR X7c. Next manually check screenshots with the toggle off and on. No redesign started.
+## Phase 9 — December 21, 2026
+
+The supplied redesign and written requirements supersede the warm orange palette and oversized annual heatmap. Use the Phase 9 design system and native Flutter widgets with system sans. Preserve the four tab positions, privacy defaults and finance semantics. Task and weekly categories remain optional. Events use the same optional labels with an independent color override and stable automatic accent. Schema 10 preserves unset values on upgrade. No backfill of historical activity. Monthly archive views derive from the existing ledger. Private remains unavailable pending verified protection. Stop at visual review.
+
+## v1.1 post-installation refinements · December 21, 2026
+
+Same-day task deletions revoke provisional contributions. Keep legitimate prior days intact. Unwanted historical entries require individual confirmation. Cash is the initial receipt destination when available. Use explicit percentage choice and an applied slider update. Select outstanding purchases by default, persist scenarios and reopen reversed payments. Reject allocations beyond goal capacity instead of silently reducing them.

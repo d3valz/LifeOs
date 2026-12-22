@@ -1,3 +1,5 @@
+import 'features/home/state.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,7 +14,9 @@ class LifeApp extends ConsumerWidget {
   const LifeApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(syncProvider);
+    // Keep background work active without rebuilding the router on each update.
+    ref.listen(rolloverProvider, (_, _) {});
+    ref.listen(syncProvider, (_, _) {});
     return MaterialApp.router(
       title: 'LifeOS',
       debugShowCheckedModeBanner: false,

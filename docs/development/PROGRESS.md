@@ -230,3 +230,75 @@ Verified with dart format lib test, flutter --no-version-check analyze --no-pub 
 
 ## Phase 8 follow-up — screenshot protection
 User approved optional screenshot protection, off by default including upgrades. MainActivity.kt protects startup until life_database.dart reads the Drift preferences table. Settings/preferences.dart applies changes immediately and rolls back failed updates. No migration. test/screen_protection_test.dart covers initial value, restart, failure and disabling. dart format lib test completed, flutter --no-version-check analyze --no-pub clean, flutter --no-version-check test --no-pub 49 passed, flutter --no-version-check build apk --debug --no-pub succeeded. ADB install -r and launch succeeded on HONOR X7c. Next manually check screenshots with the toggle off and on. No redesign started.After launch the targeted dumpsys window check confirmed FLAG_SECURE was absent from the LifeOS window. No screenshot was taken.
+
+## Phase 9 — Application-wide UI/UX redesign · 2026-12-21
+
+Ready for visual review. The four supplied boards and written Phase 9 brief supersede earlier orange theme and annual heatmap guidance. The active tab follows the router. No production examples, app ID changes, dependency changes, finance calculation changes, device database operations or release packaging.
+
+### Changes
+
+- lib/app/theme.dart, components.dart, swipe.dart and router.dart plus lib/features/dashboard/presentation/dashboard.dart implement the palette, shared brand, rounded controls, semantic actions, reduced-motion handling and navigation indicator. Use the platform sans font to avoid new dependencies.
+- lib/features/home/{home,progress,weekly,tasks,editor}.dart adds category selection, segmented progress, task cards and independent weekly controls. Swiping right requires release beyond threshold. A cancelled pointer cannot complete a task. Tapping opens the accessible action menu. Left swipe exposes edit and confirmed delete. Undo uses the expected post-completion revision and the existing transactional ledger revocation path.
+- lib/features/planner/{planner,events,editor,repository}.dart applies event markers, selected-date agenda, icon-only creation, consistent event accents, date blocks, pins and edit/delete gestures. No event completion actions. Daily and weekly rows, all events and the Vault daily timeline use lazy builders. Existing transaction history remains lazy.
+- lib/features/finance/{accounts,allowance_page,history,savings_page,shared,tracker}.dart updates financial cards, amount styles, action grid and account/goal presentation. Finance repositories and calculation models are unchanged.
+- lib/features/vault/{archive,collections}.dart implements monthly heatmaps, activity summaries, original local times, compact collections and month rollover. Monthly archive lists earlier months with activity. Calendar navigation covers empty months. Existing annual statistics remain available. No protected storage claims.
+- lib/features/settings/{preferences,backup}.dart applies shared controls and supports previous backup data. Settings, forms, editors, dialogs and secondary routes inherit the app-wide theme.
+- lib/core/db/life_database.dart and docs/development/schema/v10.sql add nullable category columns on tasks, weekly_tasks and events and an optional accent index on events. Existing rows remain unset. Automatic event color uses the category, falling back to a stable ID-based accent. Recurrence and recovery carry category. Schema 9 backup rows gain null fields in memory before the existing staging and validation process. Historical timestamps are untouched.
+- test/{archive_test,backup_test,home_test,planner_widget_test,redesign_test,widget_test}.dart and LifeOS_Development_Package/{DESIGN_SYSTEM,DECISIONS}.md updated.
+
+### Verification
+
+- dart format lib test — 59 files formatted or checked.
+- flutter --no-version-check analyze --no-pub — no issues.
+- flutter --no-version-check test --no-pub — all 55 passed. Includes invalid/cancelled drags, editing, deletion confirmation, undo, original release timestamps, category persistence and recovery, schema 9 migration and backup conversion, ledger history, leap days, four/six-week grids, local month rollover, 320dp and 2x text regression checks.
+- flutter --no-version-check build apk --debug --no-pub — successful at build/app/outputs/flutter-apk/app-debug.apk.
+- Inspected local 360x800 widget renders of all four primary tabs with isolated test data and a desktop test font. These are layout checks. Real device typography, gesture feel, TalkBack, haptics, keyboard and frame performance are pending.
+- A cancellation test initially exposed drag-end handling on pointer cancellation. Fixed by requiring an explicit pointer-up. The Home regression test also needed to target the recovered copy instead of the historical row. Both passed on rerun.
+
+Next review the debug APK on HONOR X7c before proceeding. No installation, Git publication, Phase 10, or release build performed. Existing Phase 8 limitations remain, including unavailable app lock and encrypted private collections.
+
+## v1.1 post-installation refinements · December 21, 2026
+
+Implemented the post-installation refinements and allowance clarification together. Ready for review. Existing app ID, four routes and personal storage were preserved. The v1.1 milestone uses a debug APK. No version-code change, uninstall, device installation, Git publication or Phase 10 packaging.
+
+### Changes and decisions
+
+- lib/app/swipe.dart and lib/features/home/{home,progress,state,tasks,weekly}.dart. Fixed checkmark space, subtle completion color, small floating Undo and centered weekly section. Task changes now use a dedicated revision signal in place of global clock invalidation. Home observes individual revisions and progress separately. The first geometry test reproduced a 16dp shift at 100% from percentage wrapping. The fixed-height week label passed the same test.
+- lib/main.dart, lib/core/activity/ledger.dart, lib/features/planner/repository.dart and lib/features/vault/archive.dart. Provisional completion uses actual device time. Same-day revocation is atomic. Startup, resume and local date rollover finalize prior days without rewriting timestamps. Later changes do not invalidate finalized history. Confirmed individual removal hides the entry and its count without deleting the source. Previously deleted historical test entries require manual removal.
+- lib/core/db/life_database.dart, docs/development/schema/v11.sql and lib/features/settings/{backup,preferences}.dart. Additive schema 11, earlier backup compatibility, validation and narrower reminder refreshes.
+- lib/features/finance/{plans,plan_forms,planned_page,tracker,repository,school_operations,school_forms,savings_page,allowance_page}.dart. Stored forecast selection, payment history, actual-cost confirmation, reversal reconciliation, both savings sources, automatically derived expected entries, shared prompts, daily/weekly/monthly views, slider and combined receipt plus savings action. Hidden balances suppress confirmation cards. First use requires choosing the split. Use Allowance for school money, including missed dates. A direct allocation that exceeds the remaining target rolls back the receipt. Release linked savings before reversing the associated income.
+- test/{tasks_test,planner_widget_test,redesign_test,refinements_test,refinements_widget_test}.dart. Updated the old cross-day undo expectation to exercise same-day undo separately from finalized history. Added migration, persistence, layout, integration and rollback tests. Updated MASTER_SPEC, ARCHITECTURE, DESIGN_SYSTEM, DECISIONS, ACCEPTANCE_TESTS and modules 01, 03, 04 and 06.
+
+### Final verification
+
+- dart format lib test — 64 files checked.
+- flutter --no-version-check analyze --no-pub — no issues.
+- flutter --no-version-check test --no-pub — 63 passed. Isolated backup staging emitted Drift's debug warning about multiple database instances. Restore testing used temporary databases only.
+- flutter --no-version-check build apk --debug --no-pub — successful after regression tests. build/app/outputs/flutter-apk/app-debug.apk, 186663877 bytes.
+
+Next check the in-place update on HONOR X7c, swipe feel with long lists, a background midnight rollover, and the allowance card with the user's schedule. Physical device frame timing and installation are unverified. Existing Phase 8 security and backup limitations remain.
+
+## 2026-12-22 | Private Android release
+
+### Scope and changes
+
+- Kept the existing com.example.life_os ID, version 1.0.0+1, release signing configuration and schema 11. No database schema or migration changes. The installed version was debuggable. Retained the existing debug signing key for update compatibility. Store publication would require separate signing work.
+- Updated lib/app/swipe.dart, lib/features/home/{home,weekly,state,tasks}.dart and lib/features/planner/{repository,planner,state,events}.dart. Removed the floating Undo action and its revision bypass. Normal right swipes and Mark incomplete still update the activity ledger. Kept error messages, confirmation dialogs and the separate savings correction workflow. Home requests current-week totals while history retains all dates. Planner indexes the event list by date and reuses it for the calendar and agenda.
+- Updated lib/main.dart and lib/features/settings/preferences.dart. Background work no longer rebuilds the router. Reminder scheduling watches only enabled sources and refreshes on relevant changes, resume and calendar boundaries. Android advances upcoming alarms. Past task and event dates are excluded from reminder queries.
+- Updated lib/features/vault/{archive,collections}.dart. Counts use grouped SQL, collection items load on demand and list rows build as they scroll. Avoided a full-text scan for empty searches and fixed empty filtered results. Updated lib/features/finance/{models,tracker,planned_page,savings_page}.dart to keep the last five postings in ID order before effective-date sorting, index payments for the planned list and bound the width of goal icons.
+- Removed obsolete dashboard placeholders in lib/features/dashboard/presentation/dashboard.dart. The first release build identified a compiled reference to CupertinoIcons despite no direct uses in lib. Kept the existing font dependency and Flutter icon tree shaking. Updated LifeOS_Development_Package/{DESIGN_SYSTEM,ACCEPTANCE_TESTS,modules/01_HOME}.md for the current completion interaction.
+- Updated test/{home,redesign,planner_widget,tasks,finance}_test.dart and added test/release_regression_test.dart. Covered reversals without a snackbar, weekly boundaries, recent corrections, reminder dependencies and Vault search, trash and restore.
+
+### Validation
+
+- `flutter pub get` succeeded. No dependency upgrades requested.
+- `dart format lib test` checked 65 files. `flutter analyze` found no issues after correcting the new tests to use the installed Riverpod API. `git diff --check` passed.
+- `flutter test --reporter expanded` passed all 66 tests, including migrations, backup restore, finance and ledger integrity, 320-wide layouts and 2x text. Isolated test databases still emit Drift's debug multiple-instance warning. No personal database was opened by the test suite.
+- The first `flutter build apk --release` failed at R8 because Android's Java compiler skipped Portable.java under the Kotlin source directory. Moved it unchanged from android/app/src/main/kotlin/com/example/life_os/ to android/app/src/main/java/com/example/life_os/ and verified identical file hashes. The final `flutter build apk --release` succeeded with R8 and both icon fonts tree-shaken. The R8 mapping includes the helper. A generated test in the ignored build folder passed a backup round trip using `java --class-path build/app/intermediates/javac/release/compileReleaseJavaWithJavac/classes build/LifeOsReleaseCheck.java` on the host JVM.
+- build/app/outputs/flutter-apk/app-release.apk is 61,573,495 bytes (58.7 MiB). Android SDK 36.0.0 `apksigner verify --verbose` verified the v2 signature. `aapt dump badging` confirmed the existing ID and version, no debuggable flag or INTERNET permission, and ARM64, ARMv7 and x86-64 support. The APK includes compiled libapp.so for all three ABIs.
+
+### Device result
+
+- Used `C:\Users\Personal\Downloads\AndroidSDK\platform-tools\adb.exe` with the requested wireless device. `adb -s 192.168.1.29:40265 get-state` returned device. Model ALT-LX2, arm64-v8a. `adb -s 192.168.1.29:40265 install -r build/app/outputs/flutter-apk/app-release.apk` returned Success. Package metadata retained the original first install time, updated the last update time, and removed DEBUGGABLE. No uninstall, data clearing, reset or signing conflict.
+- `adb -s 192.168.1.29:40265 shell am start -W -n com.example.life_os/.MainActivity` returned ok with a 3,062 ms wait. The process stayed alive through the initial check. Android subsequently recorded a user-requested task removal. The reopened app was focused and running after 35 seconds. Filtered crash and startup checks found zero matching errors.
+- Complete for private installation. Offline checks covered the release manifest and isolated local workflows. No network changes, personal record inspection, on-device backup restore or comparative frame profiling. Next manual checks are long-list scrolling and reminder delivery over a real midnight boundary.

@@ -17,6 +17,24 @@ void main() {
   Future<Map<String, Object?>> activity() async =>
       (await db.customSelect('SELECT * FROM activity_records').getSingle())
           .data;
+  test(
+    'Home loads Monday through Sunday without losing recovery or history',
+    () async {
+      for (final delta in [-1, 0, 6, 7]) {
+        await repo.save(TaskDraft('Day $delta', dayKey(shift(now, delta))));
+      }
+      final home = await repo.load(now, weekOnly: true);
+      expect(home.stats.keys, ['2024-03-03', '2024-02-26']);
+      expect(home.yesterday.single.draft.title, 'Day -1');
+      expect((await repo.load(now)).stats, hasLength(4));
+      now = shift(now, 6);
+      expect(
+        (await repo.load(now, weekOnly: true)).stats.keys,
+        home.stats.keys,
+      );
+    },
+  );
+
   test('progress, edit, move, delete and undo', () async {
     Future<int> percent() async =>
         (await repo.load(now)).stats[dayKey(now)]?.percent ?? 0;
@@ -62,6 +80,8 @@ void main() {
       expect(row['offset_minutes'], tap.timeZoneOffset.inMinutes);
       Future<Task> past() async =>
           (await repo.load(now, selected: task.draft.day)).tasks.single;
+      // Exercise undo within the original local confirmation day.
+      now = tap.add(const Duration(minutes: 1));
       await repo.setDone(await past(), false);
       expect((await activity())['status'], 'revoked');
       await repo.setDone(task, true);

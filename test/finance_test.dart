@@ -117,6 +117,7 @@ void main() {
       f = await r.load();
       expect(f.available, 95000);
       expect(f.entries.length, 5);
+      expect(f.recent.map((entry) => entry.id), [5, 4, 3, 2, 1]);
       expect(f.reversed, {1});
       await expectLater(r.correct('again', 1), invalid);
       await r.archive('restore', 3, false);

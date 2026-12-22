@@ -1,3 +1,5 @@
+import '../../core/activity/ledger.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +30,20 @@ final localTimeProvider = Provider<DateTime>((ref) {
   ref.onDispose(timer.cancel);
   ref.onDispose(listener.dispose);
   return now;
+});
+
+final rolloverProvider = FutureProvider((ref) {
+  ref.watch(localTimeProvider.select(dayKey));
+  return ActivityLedger(ref.watch(databaseProvider))
+      .finalize(ref.read(clockProvider)());
+});
+final taskRevision = Provider((ref) => Object());
+final homeScheduleProvider = FutureProvider.autoDispose((ref) {
+  ref.watch(taskRevision);
+  ref.watch(localTimeProvider.select(dayKey));
+  return ref
+      .watch(tasksProvider)
+      .load(ref.read(clockProvider)(), weekOnly: true);
 });
 
 final scheduleProvider = FutureProvider.autoDispose.family<Schedule, String?>((
@@ -62,7 +78,7 @@ Future<bool> change(
     return false;
   } finally {
     if (messenger.mounted) {
-      scope.invalidate(localTimeProvider);
+      scope.invalidate(taskRevision);
       scope.invalidate(scheduleProvider);
     }
   }

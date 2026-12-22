@@ -18,12 +18,20 @@ final weekProvider = FutureProvider((ref) {
 final pinsProvider = FutureProvider(
   (ref) => ref.watch(plannerProvider).pins(ref.watch(localTimeProvider)),
 );
-final eventsProvider = FutureProvider.autoDispose.family<List<Event>, String>(
-  (ref, day) => ref.watch(plannerProvider).events(day),
-);
+final eventRevision = Provider((ref) => Object());
 final allEventsProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(plannerProvider).allEvents(),
 );
+
+// The calendar and agenda share the already loaded, latest-first event list.
+final eventsByDayProvider = Provider.autoDispose((ref) {
+  final events = ref.watch(allEventsProvider.select((state) => state.value));
+  final days = <String, List<Event>>{};
+  for (final event in events ?? const <Event>[]) {
+    (days[event.day] ??= []).add(event);
+  }
+  return days;
+});
 
 Future<bool> mutate(
   WidgetRef ref,
@@ -50,7 +58,7 @@ Future<bool> mutate(
         container.invalidate(weekProvider);
       } else {
         container.invalidate(pinsProvider);
-        container.invalidate(eventsProvider);
+        container.invalidate(eventRevision);
         container.invalidate(allEventsProvider);
       }
     }

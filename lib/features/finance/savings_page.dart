@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,14 +15,23 @@ class SavingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(localTimeProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Savings')),
+      appBar: AppBar(
+        title: const Text('Savings goals'),
+        actions: const [
+          BadgeIcon(Icons.savings_outlined, InkTone.sage),
+          SizedBox(width: 16),
+        ],
+      ),
       body: SafeArea(
         child: FinanceView((f) {
           final school = f.school;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              VisibilityButton(f),
+              Align(
+                alignment: Alignment.centerRight,
+                child: VisibilityButton(f),
+              ),
               if (f.hidden)
                 const Text('Show amounts to manage savings.')
               else ...[
@@ -69,10 +80,37 @@ class _GoalPanel extends StatelessWidget {
     final rate = school.rate;
     final history = school.movements.values.where((m) => m.goal == goal.id);
     return Panel([
-      if (goal.icon.isNotEmpty) Text(goal.icon),
-      if (goal.description.isNotEmpty) Text(goal.description),
-      Text('${(saved * 100) ~/ goal.target}%'),
-      Text(goal.title, style: Theme.of(context).textTheme.titleLarge),
+      Row(
+        children: [
+          if (goal.icon.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 48),
+                child: Text(
+                  goal.icon,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          Expanded(
+            child: Text(
+              goal.title,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          Text(
+            '${(saved * 100) ~/ goal.target}%',
+            style: const TextStyle(
+              color: InkTone.sage,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+      if (goal.description.isNotEmpty)
+        Text(goal.description, style: Theme.of(context).textTheme.bodySmall),
       if (goal.deadline != null)
         Text(
           'Deadline · ${dateLabel(context, DateTime.parse(goal.deadline!))}',
@@ -80,6 +118,7 @@ class _GoalPanel extends StatelessWidget {
       Figure('Reserved', php(saved)),
       Figure('Target', php(goal.target)),
       LinearProgressIndicator(
+        color: InkTone.sage,
         value: (saved / goal.target).clamp(0, 1),
         minHeight: 8,
         semanticsLabel: 'Goal progress',
@@ -88,7 +127,7 @@ class _GoalPanel extends StatelessWidget {
       if (goal.reached != null)
         Text(
           'Achieved · ${stamp(context, DateTime.fromMicrosecondsSinceEpoch(goal.reached!))}',
-          style: const TextStyle(color: Color(0xffa9cba3)),
+          style: const TextStyle(color: InkTone.sage),
         )
       else ...[
         Figure('Remaining', php(goal.target - saved)),
@@ -106,7 +145,7 @@ class _GoalPanel extends StatelessWidget {
           ),
         FilledButton(
           onPressed: () => contribute(context, f, goal),
-          child: const Text('Contribute'),
+          child: const Text('Add savings'),
         ),
       ],
       ExpansionTile(

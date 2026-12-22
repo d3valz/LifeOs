@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +36,8 @@ class _EditorState extends ConsumerState<_Editor> {
   late DateTime? day = widget.day;
   late bool enabled =
       widget.event?.pinned ?? widget.objective?.repeating ?? false;
+  late String? category = widget.objective?.category ?? widget.event?.category;
+  late int? accent = widget.event?.accent;
   late int? minute = widget.event?.minute;
   String title = '', description = '';
   bool busy = false, failed = false;
@@ -59,6 +63,7 @@ class _EditorState extends ConsumerState<_Editor> {
               child: const Text('Cancel'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: InkTone.coral),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Delete'),
             ),
@@ -78,6 +83,7 @@ class _EditorState extends ConsumerState<_Editor> {
           original: widget.objective,
           title: title,
           description: description,
+          category: category,
           repeating: enabled,
         );
       }
@@ -86,9 +92,11 @@ class _EditorState extends ConsumerState<_Editor> {
         original: widget.event,
         title: title,
         description: description,
+        category: category,
         day: day!,
         minute: minute,
         pinned: enabled,
+        accent: accent,
       );
     }, weekly: weekly);
     if (!mounted) return;
@@ -144,6 +152,32 @@ class _EditorState extends ConsumerState<_Editor> {
                 maxLines: 4,
                 onSaved: (v) => description = v!,
               ),
+              CategoryField(category, (v) => setState(() => category = v)),
+              if (!weekly)
+                Wrap(
+                  children: [
+                    for (int i = -1; i < 6; i++)
+                      IconButton(
+                        tooltip: [
+                          'Automatic color',
+                          'Teal',
+                          'Periwinkle',
+                          'Apricot',
+                          'Sage',
+                          'Gold',
+                          'Coral',
+                        ][i + 1],
+                        onPressed: () =>
+                            setState(() => accent = i == -1 ? null : i),
+                        icon: Icon(
+                          (accent ?? -1) == i
+                              ? Icons.check_circle
+                              : Icons.circle_outlined,
+                          color: i < 0 ? InkTone.muted : InkTone.accents[i],
+                        ),
+                      ),
+                  ],
+                ),
               if (!weekly) ...[
                 TextButton.icon(
                   icon: const Icon(Icons.calendar_month_outlined),

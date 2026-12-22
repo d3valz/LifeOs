@@ -1,3 +1,5 @@
+import '../../app/theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'tasks.dart';
@@ -9,7 +11,7 @@ class DailyProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final ringSize = MediaQuery.textScalerOf(context).scale(24) * 3 + 44;
+    final ringSize = MediaQuery.textScalerOf(context).scale(22) * 2.6 + 30;
     final ring = Semantics(
       label: 'Daily progress',
       value: '${counts.percent}%',
@@ -22,7 +24,7 @@ class DailyProgress extends StatelessWidget {
             TweenAnimationBuilder<double>(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 260),
+                  : const Duration(milliseconds: 300),
               tween: Tween(
                 begin: 0,
                 end: counts.total == 0 ? 0 : counts.done / counts.total,
@@ -30,7 +32,8 @@ class DailyProgress extends StatelessWidget {
               curve: Curves.easeOut,
               builder: (_, value, _) => CircularProgressIndicator(
                 value: value,
-                strokeWidth: 9,
+                color: InkTone.peach,
+                strokeWidth: 8,
                 strokeCap: StrokeCap.round,
                 backgroundColor: colors.outlineVariant,
               ),
@@ -38,7 +41,7 @@ class DailyProgress extends StatelessWidget {
             Center(
               child: Text(
                 '${counts.percent}%',
-                style: theme.textTheme.headlineSmall?.copyWith(
+                style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -51,16 +54,26 @@ class DailyProgress extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Today',
+          'Daily progress',
           style: theme.textTheme.titleMedium?.copyWith(color: colors.primary),
         ),
         const SizedBox(height: 6),
-        Text(
-          '${counts.done} / ${counts.total}',
-          style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.bold,
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(36),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${counts.done} / ${counts.total}',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ),
+        const SizedBox(height: 10),
+        Segments(counts),
+        const SizedBox(height: 6),
         Text(
           counts.total == 0 ? 'No tasks assigned' : 'Tasks completed',
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -70,7 +83,7 @@ class DailyProgress extends StatelessWidget {
       ],
     );
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: colors.outlineVariant),
@@ -84,12 +97,45 @@ class DailyProgress extends StatelessWidget {
             : Row(
                 children: [
                   Expanded(child: summary),
+                  const SizedBox(width: 12),
                   ring,
                 ],
               ),
       ),
     );
   }
+}
+
+class Segments extends StatelessWidget {
+  const Segments(this.counts, {super.key});
+  final Counts counts;
+  @override
+  Widget build(BuildContext c) => LayoutBuilder(
+    builder: (_, b) {
+      final n = counts.total.clamp(1, (b.maxWidth / 14).floor().clamp(1, 16));
+      return Row(
+        children: [
+          for (int i = 0; i < n; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: TweenAnimationBuilder<double>(
+                  duration: motion(c, 300),
+                  tween: Tween(
+                    begin: 0,
+                    end: counts.total == 0
+                        ? 0.0
+                        : (counts.done * n / counts.total - i).clamp(0.0, 1.0),
+                  ),
+                  builder: (_, v, _) =>
+                      LinearProgressIndicator(value: v, minHeight: 8),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class WeekStrip extends StatelessWidget {
@@ -106,7 +152,7 @@ class WeekStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final width = MediaQuery.textScalerOf(context).scale(12) * 4;
+    final width = MediaQuery.textScalerOf(context).scale(12) * 3.4;
     return LayoutBuilder(
       builder: (_, constraints) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -144,7 +190,9 @@ class WeekStrip extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: Material(
-                          color: today ? colors.primary : colors.surface,
+                          color: today
+                              ? colors.secondaryContainer
+                              : colors.surface,
                           borderRadius: BorderRadius.circular(14),
                           child: InkWell(
                             onTap: () => open(day),
@@ -154,7 +202,7 @@ class WeekStrip extends StatelessWidget {
                               child: DefaultTextStyle(
                                 style: theme.textTheme.labelMedium!.copyWith(
                                   color: today
-                                      ? colors.onPrimary
+                                      ? colors.onSecondaryContainer
                                       : colors.onSurface,
                                 ),
                                 child: Column(
@@ -179,7 +227,14 @@ class WeekStrip extends StatelessWidget {
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(value),
+                                    SizedBox(
+                                      height: MediaQuery.textScalerOf(context)
+                                          .scale(17),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(value, maxLines: 1),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),

@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import '../finance/allowance_page.dart';
+import '../../app/swipe.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,13 +15,23 @@ import 'progress.dart';
 import 'state.dart';
 import 'tasks.dart';
 
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(localTimeProvider);
+  ConsumerState<HomePage> createState() => _HomeState();
+}
+
+class _HomeState extends ConsumerState<HomePage> {
+  bool expanded = true;
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(
+      localTimeProvider.select((d) => DateTime(d.year, d.month, d.day, d.hour)),
+    );
     final theme = Theme.of(context);
-    ref.watch(weekProvider);
+    final currentLength = ref.watch(
+      weekProvider.select((v) => v.value?.current.length ?? 0),
+    );
     final name = ref.watch(displayNameProvider).value;
     final greeting = now.hour < 12
         ? 'Good morning'
@@ -34,118 +46,205 @@ class HomePage extends ConsumerWidget {
     }
 
     return SafeArea(
-      child: ScheduleView(
-        day: null,
+      child: _HomeSchedule(
         builder: (view) {
           final unfinished = view.yesterday
               .where((task) => !task.done)
               .toList();
-          return ListView(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-            children:
-                <Widget>[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  dates.formatFullDate(now),
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    name == null
-                                        ? greeting
-                                        : '$greeting, $name.',
-                                    softWrap: true,
-                                    style: theme.textTheme.headlineMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Settings',
-                            onPressed: () => context.push('/settings'),
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      DailyProgress(
-                        counts: view.stats[dayKey(now)] ?? const Counts(0, 0),
-                      ),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text('This week', style: theme.textTheme.titleMedium),
-                          TextButton.icon(
-                            onPressed: () => browse(),
-                            icon: const Icon(Icons.history),
-                            label: const Text('History & plans'),
-                          ),
-                        ],
-                      ),
-                      WeekStrip(now: now, stats: view.stats, open: browse),
-                      const SizedBox(height: 12),
-                      if (unfinished.isNotEmpty)
-                        Card(
-                          child: ExpansionTile(
-                            title: const Text('Unfinished yesterday'),
-                            subtitle: Text(
-                              '${unfinished.where((t) => !t.recovered).length} available to recover',
-                            ),
-                            children: [
-                              for (final task in unfinished)
-                                TaskTile(task: task, archived: true),
-                            ],
-                          ),
-                        ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              "Today's main tasks",
-                              style: theme.textTheme.titleLarge,
-                            ),
-                          ),
-                          IconButton.filled(
-                            tooltip: 'Add task',
-                            onPressed: () => editTask(context, now),
-                            icon: const Icon(Icons.add),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (view.tasks.isEmpty)
-                        const Text('Tap + to add your first task for today.'),
-                      for (final task in view.tasks) TaskTile(task: task),
-                      const WeeklySection(),
-                      const Pins(nearest: true),
-                      const HomeFinance(),
-                    ]
-                    .map(
-                      (child) => child is WeekStrip
-                          ? child
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: child,
-                            ),
-                    )
-                    .toList(),
+          final top = <Widget>[
+            Brand(
+              action: IconButton(
+                tooltip: 'Settings',
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ),
+            Text(
+              dates.formatMediumDate(now),
+              style: const TextStyle(color: InkTone.muted, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            Semantics(
+              header: true,
+              child: Text(
+                name == null ? greeting : '$greeting, $name.',
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Consumer(
+              builder: (_, ref, _) {
+                final count = ref.watch(
+                  homeScheduleProvider.select(
+                    (v) => v.value?.stats[dayKey(now)],
+                  ),
+                );
+                return DailyProgress(counts: count ?? const Counts(0, 0));
+              },
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('This week', style: theme.textTheme.titleMedium),
+                TextButton.icon(
+                  onPressed: () => browse(),
+                  icon: const Icon(Icons.history),
+                  label: const Text('History & plans'),
+                ),
+              ],
+            ),
+            Consumer(
+              builder: (_, ref, _) => WeekStrip(
+                now: now,
+                stats:
+                    ref.watch(
+                      homeScheduleProvider.select((s) => s.value?.stats),
+                    ) ??
+                    view.stats,
+                open: browse,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (unfinished.isNotEmpty)
+              Card(
+                child: ExpansionTile(
+                  title: const Text('Unfinished yesterday'),
+                  subtitle: Text(
+                    '${unfinished.where((t) => !t.recovered).length} available to recover',
+                  ),
+                  children: [
+                    for (final task in unfinished)
+                      TaskTile(task: task, archived: true),
+                  ],
+                ),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "Today's tasks",
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                Plus('Add task', () => editTask(context, now)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (view.tasks.isEmpty)
+              const Text('Tap + to add your first task for today.'),
+          ];
+          final weeklyCount = expanded ? currentLength : 0;
+          final bottom = [
+            if (expanded) const WeeklyRecovery(),
+            const Pins(nearest: true),
+            const AllowancePrompt(),
+            const HomeFinance(),
+          ];
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount:
+                top.length +
+                view.tasks.length +
+                1 +
+                weeklyCount +
+                bottom.length,
+            itemBuilder: (_, index) {
+              if (index < top.length) {
+                return top[index];
+              }
+              final i = index - top.length;
+              final j = i - view.tasks.length;
+              if (j == 0) {
+                return WeeklySection(
+                  expanded: expanded,
+                  onExpand: (v) => setState(() => expanded = v),
+                );
+              }
+              if (j > weeklyCount) {
+                return bottom[j - weeklyCount - 1];
+              }
+              if (j > 0) {
+                return _ObjectiveAt(j - 1, j == weeklyCount);
+              }
+              return _TaskAt(i);
+            },
           );
         },
       ),
     );
+  }
+}
+
+// Rebuild the list structure only when membership or recovery changes.
+class _HomeSchedule extends ConsumerWidget {
+  const _HomeSchedule({required this.builder});
+  final Widget Function(Schedule) builder;
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    final source = homeScheduleProvider;
+    ref.watch(
+      source.select((state) {
+        final data = state.value;
+        return (
+          state.hasError,
+          data?.tasks.map((t) => t.id).join(','),
+          data?.yesterday
+              .map((t) => '${t.id}:${t.revision}:${t.recovered}')
+              .join(','),
+        );
+      }),
+    );
+    final state = ref.read(source);
+    if (state.hasError) {
+      return Center(
+        child: TextButton(
+          onPressed: () => ref.invalidate(source),
+          child: const Text('Unable to load tasks. Retry'),
+        ),
+      );
+    }
+    return state.value == null
+        ? const Center(child: CircularProgressIndicator())
+        : builder(state.value!);
+  }
+}
+
+class _TaskAt extends ConsumerWidget {
+  const _TaskAt(this.index);
+  final int index;
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    final source = homeScheduleProvider;
+    ref.watch(
+      source.select((s) {
+        final row = s.value?.tasks.elementAtOrNull(index);
+        return (row?.id, row?.revision);
+      }),
+    );
+    final task = ref.read(source).value?.tasks.elementAtOrNull(index);
+    return task == null
+        ? const SizedBox.shrink()
+        : TaskTile(key: ValueKey(task.id), task: task);
+  }
+}
+
+class _ObjectiveAt extends ConsumerWidget {
+  const _ObjectiveAt(this.index, this.last);
+  final int index;
+  final bool last;
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    ref.watch(
+      weekProvider.select((s) {
+        final row = s.value?.current.elementAtOrNull(index);
+        return (row?.id, row?.revision);
+      }),
+    );
+    final task = ref.read(weekProvider).value?.current.elementAtOrNull(index);
+    return task == null
+        ? const SizedBox.shrink()
+        : WeeklyTile(task, key: ValueKey(task.id), last: last);
   }
 }
 
@@ -158,7 +257,7 @@ class ScheduleView extends ConsumerWidget {
       .watch(scheduleProvider(day))
       .when(
         data: builder,
-        skipLoadingOnReload: false,
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
           child: FilledButton(
@@ -176,99 +275,54 @@ class TaskTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = task.draft;
-    final colors = Theme.of(context).colorScheme;
     final minute = draft.minute;
     final info = [
-      if (minute != null)
+      if (minute != null && MediaQuery.textScalerOf(context).scale(16) > 22)
         TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context),
       if (draft.priority != 'Normal') '${draft.priority} priority',
       if (archived) task.done ? 'Completed' : 'Unfinished',
     ].join('  ·  ');
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: task.done ? const Color(0xff302116) : colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                if (!archived)
-                  Checkbox(
-                    value: task.done,
-                    semanticLabel: task.done
-                        ? 'Uncomplete ${draft.title}'
-                        : 'Complete ${draft.title}',
-                    onChanged: (done) async {
-                      final saved = await change(
-                        ref,
-                        (repo) => repo.setDone(task, done!),
-                      );
-                      if (saved && done == true) HapticFeedback.lightImpact();
-                    },
-                  ),
-                Expanded(
-                  child: InkWell(
-                    excludeFromSemantics: true,
-                    onTap: archived
-                        ? null
-                        : () => editTask(
-                            context,
-                            DateTime.parse(draft.day),
-                            task,
-                          ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            draft.title,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  decoration: task.done
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  color: task.done
-                                      ? colors.onSurfaceVariant
-                                      : null,
-                                ),
-                          ),
-                          if (draft.description.isNotEmpty)
-                            Text(draft.description),
-                          if (info.isNotEmpty)
-                            Text(
-                              info,
-                              style: TextStyle(color: colors.onSurfaceVariant),
-                            ),
-                        ],
+    final face = TaskFace(
+      draft.title,
+      task.done,
+      draft.category,
+      time: minute != null && MediaQuery.textScalerOf(context).scale(16) <= 22
+          ? TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)
+          : null,
+      [
+        if (draft.description.isNotEmpty) draft.description,
+        if (info.isNotEmpty) info,
+      ],
+    );
+    if (archived) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              face,
+              if (!task.done)
+                task.recovered
+                    ? const Text('Recovered today')
+                    : TextButton.icon(
+                        onPressed: () =>
+                            change(ref, (repo) => repo.recover(task)),
+                        icon: const Icon(Icons.restore),
+                        label: const Text('Recover for today'),
                       ),
-                    ),
-                  ),
-                ),
-                if (!archived)
-                  IconButton(
-                    tooltip: 'Edit ${draft.title}',
-                    onPressed: () =>
-                        editTask(context, DateTime.parse(draft.day), task),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-              ],
-            ),
-            if (archived && !task.done)
-              task.recovered
-                  ? const Text('Recovered today')
-                  : TextButton.icon(
-                      onPressed: () =>
-                          change(ref, (repo) => repo.recover(task)),
-                      icon: const Icon(Icons.restore),
-                      label: const Text('Recover for today'),
-                    ),
-          ],
+            ],
+          ),
         ),
-      ),
+      );
+    }
+    return SwipeCard(
+      key: ValueKey('day-${task.id}'),
+      title: draft.title,
+      done: task.done,
+      edit: () => editTask(context, DateTime.parse(draft.day), task),
+      remove: () => change(ref, (repo) => repo.delete(task)),
+      toggle: (v) => change(ref, (r) => r.setDone(task, v)),
+      child: face,
     );
   }
 }
@@ -284,7 +338,7 @@ class _DaysState extends ConsumerState<DaysPage> {
   late DateTime? selected = widget.initial;
   @override
   Widget build(BuildContext context) {
-    final today = shift(ref.watch(localTimeProvider), 0);
+    final today = ref.watch(localTimeProvider.select((d) => shift(d, 0)));
     final day = selected;
     final dates = MaterialLocalizations.of(context);
     final archived = day != null && day.isBefore(today);
@@ -317,34 +371,38 @@ class _DaysState extends ConsumerState<DaysPage> {
                     );
             }
             final counts = view.stats[dayKey(day)];
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                TextButton(
-                  onPressed: () => setState(() => selected = null),
-                  child: const Text('All assigned days'),
-                ),
+            final header = <Widget>[
+              TextButton(
+                onPressed: () => setState(() => selected = null),
+                child: const Text('All assigned days'),
+              ),
+              Text(
+                dates.formatFullDate(day),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              if (counts != null)
                 Text(
-                  dates.formatFullDate(day),
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  day.isAfter(today)
+                      ? '${counts.total} scheduled'
+                      : '${counts.done} / ${counts.total} completed · ${counts.percent}%',
                 ),
-                if (counts != null)
-                  Text(
-                    day.isAfter(today)
-                        ? '${counts.total} scheduled'
-                        : '${counts.done} / ${counts.total} completed · ${counts.percent}%',
-                  ),
-                if (!archived)
-                  TextButton.icon(
-                    onPressed: () => editTask(context, day),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add task'),
-                  ),
-                const SizedBox(height: 12),
-                if (view.tasks.isEmpty) const Text('No tasks assigned.'),
-                for (final task in view.tasks)
-                  TaskTile(task: task, archived: archived),
-              ],
+              if (!archived)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Plus('Add task', () => editTask(context, day)),
+                ),
+              const SizedBox(height: 12),
+              if (view.tasks.isEmpty) const Text('No tasks assigned.'),
+            ];
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: header.length + view.tasks.length,
+              itemBuilder: (_, i) => i < header.length
+                  ? header[i]
+                  : TaskTile(
+                      task: view.tasks[i - header.length],
+                      archived: archived,
+                    ),
             );
           },
         ),

@@ -1,3 +1,5 @@
+import '../../app/components.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,11 +42,10 @@ class _PlannerState extends ConsumerState<PlannerPage> {
   @override
   Widget build(BuildContext context) {
     final allEvents = ref.watch(allEventsProvider);
-    final eventDays = {
-      for (final event in allEvents.value ?? const <Event>[]) event.day,
-    };
-    final today = shift(ref.watch(localTimeProvider), 0);
+    final eventDays = ref.watch(eventsByDayProvider);
+    final today = ref.watch(localTimeProvider.select((d) => shift(d, 0)));
     final day = selected ?? today;
+    final agenda = eventDays[dayKey(day)] ?? const <Event>[];
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final month = DateTime(day.year, day.month);
@@ -54,176 +55,184 @@ class _PlannerState extends ConsumerState<PlannerPage> {
       48.0,
       MediaQuery.textScalerOf(context).scale(16) + 30,
     );
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+    final header = <Widget>[
+      const Brand(),
+      Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Planner', style: theme.textTheme.headlineLarge),
-              ),
-              TextButton(
-                onPressed: () => setState(() => selected = null),
-                child: const Text('Today'),
-              ),
-            ],
+          Expanded(
+            child: Text('Planner', style: theme.textTheme.headlineMedium),
           ),
-          Material(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(20),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Previous month',
-                      icon: const Icon(Icons.chevron_left),
-                      onPressed: () => move(day, -1),
-                    ),
-                    Expanded(
-                      child: Text(
-                        dates.formatMonthYear(day),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Next month',
-                      icon: const Icon(Icons.chevron_right),
-                      onPressed: () => move(day, 1),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    for (final label in ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-                      Expanded(
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragStart: (_) => drag = 0,
-                  onHorizontalDragUpdate: (event) => drag += event.delta.dx,
-                  onHorizontalDragEnd: (event) {
-                    final speed = event.primaryVelocity ?? 0;
-                    if (drag.abs() > 48 || speed.abs() > 300) {
-                      move(day, drag < 0 ? 1 : -1);
-                    }
-                  },
-                  child: Column(
-                    children: [
-                      for (var row = 0; row * 7 < start + length; row++)
-                        Row(
-                          children: [
-                            for (var col = 0; col < 7; col++)
-                              Expanded(
-                                child: SizedBox(
-                                  height: height,
-                                  child: Builder(
-                                    builder: (_) {
-                                      final number = row * 7 + col - start + 1;
-                                      if (number < 1 || number > length) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      final date = DateTime(
-                                        day.year,
-                                        day.month,
-                                        number,
-                                      );
-                                      return _DayCell(
-                                        date: date,
-                                        selected: day.day == number,
-                                        today: date == today,
-                                        events: eventDays.contains(
-                                          dayKey(date),
-                                        ),
-                                        onTap: () => select(date),
-                                        onLongPress: () => quickAdd(date),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.square, size: 8, color: Color(0xffa9cba3)),
-                    const SizedBox(width: 6),
-                    Text('Events', style: theme.textTheme.labelMedium),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text('Agenda', style: theme.textTheme.titleLarge),
-          Text(
-            dates.formatFullDate(day),
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => editEvent(context, day),
-              icon: const Icon(Icons.add),
-              label: const Text('Add event'),
-            ),
-          ),
-          PlannerData(
-            eventsProvider(dayKey(day)),
-            (events) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (events.isEmpty) const Text('No events scheduled.'),
-                for (final event in events) EventTile(event),
-              ],
-            ),
-          ),
-          const Pins(),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(),
-          ),
-          Text('All events', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ...allEvents.when<List<Widget>>(
-            data: (events) => [
-              if (events.isEmpty) const Text('No events yet.'),
-              for (final event in events)
-                EventTile(
-                  event,
-                  key: ValueKey('event-${event.id}'),
-                  showDate: true,
-                ),
-            ],
-            loading: () => [const LinearProgressIndicator()],
-            error: (_, _) => [
-              TextButton(
-                onPressed: () => ref.invalidate(allEventsProvider),
-                child: const Text('Unable to load events. Retry'),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: () => setState(() => selected = null),
+            child: const Text('Today'),
           ),
         ],
+      ),
+      const SizedBox(height: 10),
+      Card(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous month',
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => move(day, -1),
+                ),
+                Expanded(
+                  child: Text(
+                    dates.formatMonthYear(day),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => move(day, 1),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                for (final label in [
+                  'Mon',
+                  'Tue',
+                  'Wed',
+                  'Thu',
+                  'Fri',
+                  'Sat',
+                  'Sun',
+                ])
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) => drag = 0,
+              onHorizontalDragUpdate: (event) => drag += event.delta.dx,
+              onHorizontalDragEnd: (event) {
+                final speed = event.primaryVelocity ?? 0;
+                if (drag.abs() > 48 || speed.abs() > 300) {
+                  move(day, drag < 0 ? 1 : -1);
+                }
+              },
+              child: Column(
+                children: [
+                  for (var row = 0; row * 7 < start + length; row++)
+                    Row(
+                      children: [
+                        for (var col = 0; col < 7; col++)
+                          Expanded(
+                            child: SizedBox(
+                              height: height,
+                              child: Builder(
+                                builder: (_) {
+                                  final number = row * 7 + col - start + 1;
+                                  if (number < 1 || number > length) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final date = DateTime(
+                                    day.year,
+                                    day.month,
+                                    number,
+                                  );
+                                  return _DayCell(
+                                    date: date,
+                                    selected: day.day == number,
+                                    today: date == today,
+                                    events: eventDays[dayKey(date)] ?? const [],
+                                    onTap: () => select(date),
+                                    onLongPress: () => quickAdd(date),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(child: Text('Agenda', style: theme.textTheme.titleLarge)),
+          Plus('Add event', () => editEvent(context, day)),
+        ],
+      ),
+      Text(
+        dates.formatFullDate(day),
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (allEvents.hasValue)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (agenda.isEmpty) const Text('No events scheduled.'),
+            for (final event in agenda.reversed) EventTile(event),
+          ],
+        )
+      else if (allEvents.hasError)
+        TextButton(
+          onPressed: () => ref.invalidate(allEventsProvider),
+          child: const Text('Unable to load. Retry'),
+        )
+      else
+        const LinearProgressIndicator(),
+      const Pins(),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Divider(),
+      ),
+      Text('All events', style: theme.textTheme.titleLarge),
+      const SizedBox(height: 8),
+      ...allEvents.when<List<Widget>>(
+        data: (events) => [if (events.isEmpty) const Text('No events yet.')],
+        loading: () => [const LinearProgressIndicator()],
+        error: (_, _) => [
+          TextButton(
+            onPressed: () => ref.invalidate(allEventsProvider),
+            child: const Text('Unable to load events. Retry'),
+          ),
+        ],
+      ),
+    ];
+    final all = allEvents.asData?.value ?? const <Event>[];
+    return SafeArea(
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: header.length + all.length,
+        itemBuilder: (_, i) {
+          if (i < header.length) {
+            return header[i];
+          }
+          final event = all[i - header.length];
+          return EventTile(
+            event,
+            key: ValueKey('event-${event.id}'),
+            showDate: true,
+          );
+        },
       ),
     );
   }
@@ -240,7 +249,7 @@ class _DayCell extends StatelessWidget {
   });
   final DateTime date;
   final bool selected, today;
-  final bool events;
+  final List<Event> events;
   final VoidCallback onTap, onLongPress;
   @override
   Widget build(BuildContext context) {
@@ -248,7 +257,7 @@ class _DayCell extends StatelessWidget {
     final labels = [
       MaterialLocalizations.of(context).formatFullDate(date),
       if (today) 'Today',
-      if (events) 'Events',
+      if (events.isNotEmpty) 'Events',
     ];
     return Semantics(
       label: labels.join(', '),
@@ -296,13 +305,16 @@ class _DayCell extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (events)
-                      Icon(
-                        Icons.square,
-                        size: 7,
-                        color: selected
-                            ? colors.onPrimary
-                            : const Color(0xffa9cba3),
+                    for (final event in events.take(3))
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: eventColor(event),
+                          border: Border.all(color: InkTone.bg, width: .7),
+                        ),
                       ),
                   ],
                 ),

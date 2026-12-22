@@ -1,3 +1,6 @@
+import '../../app/components.dart';
+
+import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +35,7 @@ const toggles = {
 };
 Future<List<String>> times(
   LifeDatabase db,
-  Finance f,
+  Finance? f,
   DateTime now,
   Set<String> flags,
 ) async {
@@ -56,24 +59,28 @@ Future<List<String>> times(
       continue;
     }
     final sql = key == 'daily'
-        ? 'SELECT scheduled_date day,minute FROM tasks WHERE completed_utc IS NULL AND deleted_utc IS NULL'
-        : 'SELECT day,minute FROM events';
-    for (final r in await db.customSelect(sql).get()) {
+        ? 'SELECT scheduled_date day,minute FROM tasks WHERE completed_utc IS NULL AND deleted_utc IS NULL AND scheduled_date>=?'
+        : 'SELECT day,minute FROM events WHERE day>=?';
+    for (final r
+        in await db
+            .customSelect(sql, variables: [Variable(dayKey(now))])
+            .get()) {
       add(r.read('day'), r.readNullable<int>('minute') ?? 540);
     }
   }
   if (flags.contains('payments')) {
-    for (final d in f.dues.values) {
+    for (final d in f!.dues.values) {
       if (d.day != null && d.remaining > 0) {
         add(d.day!, 540);
       }
     }
   }
   if (flags.contains('allowance')) {
+    final school = f!.school;
     for (int n = 0; n < 366; n++) {
       final day = shift(now, n);
-      if (f.school.expected(day) > 0 &&
-          !f.school.allocations.containsKey(dayKey(day))) {
+      if (school.expected(day) > 0 &&
+          !school.allocations.containsKey(dayKey(day))) {
         add(dayKey(day), 960);
       }
     }
@@ -83,13 +90,23 @@ Future<List<String>> times(
 
 final syncProvider = FutureProvider<void>((ref) async {
   final db = ref.watch(databaseProvider);
-  ref.watch(localTimeProvider);
-  ref.watch(allEventsProvider);
-
-  final flags = ref.watch(flagsProvider.future);
-  final finance = ref.watch(financeProvider.future);
-  final now = ref.watch(clockProvider)();
-  final schedule = await times(db, await finance, now, await flags);
+  final flags = await ref.watch(flagsProvider.future);
+  if (!ref.mounted) return;
+  final financeEnabled =
+      flags.contains('payments') || flags.contains('allowance');
+  if (flags.contains('daily')) ref.watch(taskRevision);
+  if (flags.contains('events')) ref.watch(eventRevision);
+  if (financeEnabled || flags.contains('daily') || flags.contains('events')) {
+    // Android advances the alarm queue. Refresh it on resume or calendar change.
+    ref.watch(localTimeProvider.select((d) => (dayKey(d), d.timeZoneOffset)));
+    final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+    ref.onDispose(lifecycle.dispose);
+  }
+  final finance = financeEnabled
+      ? await ref.watch(financeProvider.future)
+      : null;
+  if (!ref.mounted) return;
+  final schedule = await times(db, finance, ref.read(clockProvider)(), flags);
   if (ref.mounted) {
     try {
       await storage.invokeMethod('schedule', schedule);
@@ -113,16 +130,21 @@ class Preferences extends ConsumerWidget {
       children: [
         if (f != null)
           ListTile(
+            leading: const BadgeIcon(
+              Icons.account_balance_wallet_outlined,
+              InkTone.gold,
+            ),
             title: const Text('Balance visibility'),
             subtitle: Text(f.hidden ? 'Hidden' : 'Visible'),
             trailing: VisibilityButton(f),
           ),
         ListTile(
+          leading: const BadgeIcon(Icons.school_outlined, InkTone.peach),
           title: const Text('Allowance schedule and savings split'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => openPage(context, const AllowancePage()),
         ),
-        const Text('Activity tracking'),
+        const _Heading('Activity tracking', Icons.timeline, InkTone.blue),
         for (final t in toggles.entries) ...[
           if (t.key == 'daily')
             const Text(
@@ -178,7 +200,11 @@ class Preferences extends ConsumerWidget {
             onPressed: () => ref.invalidate(syncProvider),
             child: const Text('Retry reminder sync'),
           ),
-        const Text('Privacy and security'),
+        const _Heading(
+          'Privacy and security',
+          Icons.shield_outlined,
+          InkTone.sage,
+        ),
         SwitchListTile(
           title: const Text('Screenshot protection'),
           subtitle: const Text(
@@ -213,6 +239,7 @@ class Preferences extends ConsumerWidget {
           'App lock and encrypted private collections are unavailable. Local records are not encrypted by LifeOS.',
         ),
         ListTile(
+          leading: const BadgeIcon(Icons.backup_outlined, InkTone.teal),
           title: const Text('Backup and restore'),
           onTap: () => openPage(context, const BackupPage()),
         ),
@@ -222,4 +249,22 @@ class Preferences extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, this.icon, this.accent);
+  final String text;
+  final IconData icon;
+  final Color accent;
+  @override
+  Widget build(BuildContext c) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    child: Row(
+      children: [
+        Icon(icon, color: accent),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: Theme.of(c).textTheme.titleLarge)),
+      ],
+    ),
+  );
 }

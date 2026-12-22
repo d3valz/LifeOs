@@ -6,6 +6,7 @@ import '../../core/clock.dart';
 import 'models.dart';
 
 part 'school_operations.dart';
+part 'plans.dart';
 
 class FinanceRepository {
   final LifeDatabase db;
@@ -315,6 +316,21 @@ class FinanceRepository {
     if (old == null || old.kind == Kind.reversal || f.reversed.contains(id)) {
       throw const FinanceError('This transaction cannot be reversed again.');
     }
+    if (old.kind == Kind.income && f.school.links[id] == null) {
+      final source = await db
+          .customSelect(
+            """SELECT m.id FROM reserve_movements m JOIN finance_entries e ON e.operation_key=m.operation_key WHERE e.id=? AND m.amount>0""",
+            variables: [Variable(id)],
+          )
+          .getSingleOrNull();
+      if (source != null) {
+        final movement = f.school.movements[source.read<int>('id')]!;
+        require(
+          f.school.left(movement) == 0,
+          'Release the linked savings before correcting this income.',
+        );
+      }
+    }
     if (old.debit != null) _active(f, old.debit);
     if (old.credit != null) _active(f, old.credit);
     await _append(
@@ -362,8 +378,10 @@ class FinanceRepository {
         );
       }
     }
+    if (old.kind == Kind.expense) {
+      await _reconcilePlan(id, replacement == null ? null : key);
+    }
   });
-
   Future<void> _append(
     String key,
     Posting p,
